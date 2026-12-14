@@ -43,9 +43,10 @@ class Tee:
 
 
 class TimedResult(unittest.TextTestResult):
-    """Verbose results with each test's start time; durations are kept for the summary."""
+    """Verbose results with each test's start time; run times are kept for the summary."""
 
-    durations = []
+    # Not named `durations`: unittest from Python 3.12 on assigns that attribute itself.
+    seconds_by_test: list[tuple[float, str]]
 
     def startTest(self, test: unittest.TestCase) -> None:
         self._started = time.monotonic()
@@ -54,7 +55,11 @@ class TimedResult(unittest.TextTestResult):
 
     def stopTest(self, test: unittest.TestCase) -> None:
         super().stopTest(test)
-        self.durations.append((time.monotonic() - self._started, test.id()))
+        self.seconds_by_test.append((time.monotonic() - self._started, test.id()))
+
+    def startTestRun(self) -> None:
+        super().startTestRun()
+        self.seconds_by_test = []
 
 
 def git(*args: str) -> str:
@@ -118,7 +123,7 @@ def main() -> None:
                 "\nslowest tests\n"
                 + "".join(
                     f"  {secs:6.1f} s  {name}\n"
-                    for secs, name in sorted(TimedResult.durations, reverse=True)[:10]
+                    for secs, name in sorted(result.seconds_by_test, reverse=True)[:10]
                 )
             )
             out.write(
