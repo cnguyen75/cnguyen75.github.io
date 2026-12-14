@@ -486,10 +486,9 @@ def variant(name: str) -> dict:
     # The sample's lifts take the fixture's tracked names, so the strength index's rows (session
     # counts,
     # splits) apply to the tiles as they do with a real file.
-    for lift, lift_name in zip(
-        d["lifting"]["main_lifts"], ("Bench", "Shoulder press", "Hack squat", "RDL")
-    ):
-        lift["name"] = lift_name
+    lifts = d["lifting"]["main_lifts"]
+    for i, lift_name in enumerate(("Bench", "Shoulder press", "Hack squat", "RDL")):
+        lifts[i]["name"] = lift_name
     # Fields the page doesn't know are never drawn: an opponent's name, a Beli date.
     a["fantasy"]["teams"][0]["margins"]["values"]["opponent"] = "Rival Manager"
     a["fantasy"]["teams"][0]["playoff_odds"]["values"]["manager_name"] = "Rival Manager"

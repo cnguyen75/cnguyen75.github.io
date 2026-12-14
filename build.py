@@ -24,6 +24,7 @@ no data is ever written into the built pages. See README.md, "Lately in depth".
 from __future__ import annotations
 
 import argparse
+import datetime
 import html
 import json
 from pathlib import Path
@@ -360,12 +361,10 @@ def parse_date(s: str, what: str, month_only: bool = True) -> tuple[str, str]:
         raise ContentError(f"{what}: no month {mo}")
     if m.group(3) is None:
         return s, f"{MONTHS[mo - 1]} {y}"
-    import datetime
-
     try:
         datetime.date(y, mo, int(m.group(3)))
-    except ValueError:
-        raise ContentError(f"{what}: {s} is not a date")
+    except ValueError as e:
+        raise ContentError(f"{what}: {s} is not a date") from e
     return s, f"{int(m.group(3))} {MONTHS[mo - 1]} {y}"
 
 
@@ -527,7 +526,7 @@ def read_data_page(path: Path, schema: dict) -> dict:
                 raise ContentError(
                     f"{path.name}: attributions_when: {pth} is not a statistic in {SCHEMA_PATH} "
                     f"({e.args[0]})"
-                )
+                ) from e
         meta["attributions_when"] = paths
     meta["groups"] = parse_data_body(m.group(2), path.name)
     meta["sections"] = [s for g in meta["groups"] for s in g["sections"]]
@@ -613,7 +612,7 @@ def read_data_page(path: Path, schema: dict) -> dict:
             except KeyError as e:
                 raise ContentError(
                     f"{path.name}: STAT: {arg} is not a statistic in {SCHEMA_PATH} ({e.args[0]})"
-                )
+                ) from e
             sec["stats"].append(leaves)  # one slot per STAT: line, naming every statistic it covers
             sec["slots"].append(("stat", leaves))
             meta["stats"] += leaves
@@ -1193,7 +1192,7 @@ class Page:
             body_html = "".join(
                 "<tr>"
                 + f'<th scope="row">{inline(c[0])}</th>'
-                + "".join(cell(h, x) for h, x in zip(cells[0][1:], c[1:]))
+                + "".join(cell(cells[0][i], c[i]) for i in range(1, len(c)))
                 + "</tr>"
                 for c in cells[1:]
             )
@@ -1495,24 +1494,26 @@ class Page:
         if name == "bars":
             if not args:
                 raise ContentError("::: bars needs a title")
-            vals = []
+            bars = []
             for c in cells:
                 try:
-                    vals.append(float(c[1]))
-                except (IndexError, ValueError):
-                    raise ContentError(f"::: bars row {c!r} needs label | number")
+                    value = float(c[1])
+                except (IndexError, ValueError) as e:
+                    raise ContentError(f"::: bars row {c!r} needs label | number") from e
+                is_negative = value < 0 or (len(c) > 2 and c[2] == "orange")
+                bars.append((c, value, is_negative))
+            vals = [value for _, value, _ in bars]
             low = min(vals + [0])
             span = (max(vals + [0]) - low) or 1
             zero = -low / span * 100
             zero_html = f'<span class="bar-zero" data-left="{zero:.1f}"></span>' if low < 0 else ""
-            negatives = [v < 0 or (len(c) > 2 and c[2] == "orange") for c, v in zip(cells, vals)]
             rows_html = "".join(
                 f'<div class="bar{" bar--neg" if negative else ""}">'
                 f'<span class="bar-label">{inline(c[0])}</span>'
                 f'<span class="bar-track">{zero_html}<span class="bar-fill" '
                 f"{bar_fill_position(v, zero, span)}></span></span>"
                 f'<span class="bar-value">{esc(c[1])}</span></div>'
-                for c, v, negative in zip(cells, vals, negatives)
+                for c, v, negative in bars
             )
             summary = "; ".join(f"{c[0]} {c[1]}" for c in cells)
             return (
@@ -1707,11 +1708,11 @@ def when_rows(
             rf'(<span class="track-no">{m["track"]}</span>\s*<div class="track-body"><h3 '
             rf'class="track-title"[^>]*>.*?</h3>)(<span class="track-when">[^<]*</span>)?'
         )
-        if not pat.search(s):
+        row = pat.search(s)
+        if not row:
             raise ContentError(f"track {m['track']} is not on the main page")
-        s = pat.sub(
-            lambda mm: mm.group(1) + f'<span class="track-when">{esc(m["when"])}</span>', s, count=1
-        )
+        when_html = f'<span class="track-when">{esc(m["when"])}</span>'
+        s = s[: row.start()] + row.group(1) + when_html + s[row.end() :]
     return s
 
 
@@ -1808,12 +1809,14 @@ def live_data(path: Path, what: str) -> dict | None:
         return None
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(data, dict):
-            raise ValueError("not an object")
-        return data
     except ValueError as e:
-        sys.stderr.write(f"warning: {what} is unreadable ({e}); its live text is left out\n")
-        return None
+        problem = str(e)
+    else:
+        if isinstance(data, dict):
+            return data
+        problem = "not an object"
+    sys.stderr.write(f"warning: {what} is unreadable ({problem}); its live text is left out\n")
+    return None
 
 
 def fill_template(template: str, data: dict) -> tuple[str | None, list[str]]:
@@ -1900,16 +1903,19 @@ def check_live_data() -> None:
         )
     try:
         d = json.loads(live.read_text(encoding="utf-8"))
-        if not (
+    except ValueError as e:
+        problem = str(e)
+    else:
+        is_schema_1 = (
             isinstance(d, dict)
             and d.get("schema_version") == 1
             and isinstance(d.get("sources"), dict)
-        ):
-            raise ValueError("not schema_version 1 with a sources object")
-    except ValueError as e:
+        )
+        problem = None if is_schema_1 else "not schema_version 1 with a sources object"
+    if problem is not None:
         sys.stderr.write(
-            f"warning: {LIVE_DATA} is unreadable ({e}); the Lately section and pages will show "
-            f"'Lately is being updated.'\n"
+            f"warning: {LIVE_DATA} is unreadable ({problem}); the Lately section and pages will "
+            f"show 'Lately is being updated.'\n"
         )
         return
     found = private_shapes(d)
@@ -2050,7 +2056,7 @@ def render(
         for b, w, kind in blocks:
             secs = w / WPM * 60 + (FIGURE_SECS if kind == "figure" else 0)
             attrs = f' data-secs="{secs:.2f}"' + (" data-pause" if kind == "figure" else "")
-            timed.append((re.sub(r"^<(\w+)", lambda m: f"<{m.group(1)}{attrs}", b, count=1), secs))
+            timed.append((re.sub(r"^<(\w+)", r"<\g<1>" + attrs, b, count=1), secs))
         secs = sum(x for _, x in timed)
         sections.append(dict(s, blocks=timed, start=t, secs=secs))
         t += secs
