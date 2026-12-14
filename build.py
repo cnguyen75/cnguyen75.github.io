@@ -1022,6 +1022,43 @@ def _component_fields_and_rows(body: list[str], name: str) -> tuple[dict, list[s
     return fields, rows
 
 
+def _grid_columns(cols_path: Path, name: str) -> list[list[str]]:
+    """[system, label, real or synthetic] per line of an audio grid's grid-columns.txt."""
+    if not cols_path.is_file():
+        raise ContentError(f"{name}: AUDIO-GRID: needs {cols_path.relative_to(ROOT)}")
+    cols = [
+        [x.strip() for x in line.split("|")]
+        for line in cols_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    if not all(len(c) == GRID_COLUMN_CELLS and c[2] in ("real", "synthetic") for c in cols):
+        raise ContentError(
+            f"{name}: grid-columns.txt lines are 'system | label | real or synthetic'"
+        )
+    return cols
+
+
+def _grid_cell(sentence: str, label: str, tags: list[str], src: str) -> str:
+    kinds = _tag_spans(tags)
+    return (
+        f'<td><span class="tp-grid-col" aria-hidden="true">{esc(label)}</span>'
+        f'<audio controls preload="none" src="{esc(src)}" '
+        f'aria-label="{esc(", ".join([f"Sentence {sentence}", label] + tags))}"></audio>'
+        + (f'<span class="tp-clip-tags">{kinds}</span>' if kinds else "")
+        + "</td>"
+    )
+
+
+def _tag_spans(tags: list[str]) -> str:
+    """A clip's tags: "synthetic" in the clip-kind face, the rest as plain tags."""
+    return "".join(
+        f'<span class="tp-clip-kind">{esc(t)}</span>'
+        if t == "synthetic"
+        else f'<span class="tp-tag">{esc(t)}</span>'
+        for t in tags
+    )
+
+
 def _is_paragraph_line(line: str) -> bool:
     """Whether a section line continues a paragraph rather than starting another block."""
     return bool(line.strip()) and not (
@@ -1503,13 +1540,8 @@ class Page:
         block.need(block.arg.endswith(".json") and not block.rows, "needs the manifest's path")
         return (self.audio_grid(block.arg, block.caption_html, block.notes_html), 0, "figure")
 
-    def clip(self, f: dict, label: str, tags: str, aria: str) -> str:
-        kinds = "".join(
-            f'<span class="tp-clip-kind">{esc(t)}</span>'
-            if t == "synthetic"
-            else f'<span class="tp-tag">{esc(t)}</span>'
-            for t in tags
-        )
+    def clip(self, f: str, label: str, tags: list[str], aria: str) -> str:
+        kinds = _tag_spans(tags)
         return (
             f'<div class="tp-clip"><div class="tp-clip-label">{inline(label)}</div>'
             + (f'<div class="tp-clip-tags">{kinds}</div>' if kinds else "")
@@ -1533,27 +1565,14 @@ class Page:
             return None
         return {c["file"]: c for c in json.loads(path.read_text(encoding="utf-8"))["clips"]}
 
-    def audio_grid(self, arg: str, cap: str, notes: list[str]) -> str:
+    def audio_grid(self, arg: str, cap: str, notes: str) -> str:
         """Sentences as rows, systems as columns. Column labels come from grid-columns.txt
         next to the manifest: 'system | label | real or synthetic' per line, in order."""
-        import json
-
         name = self.meta["source"].name
         rel = self.asset(arg, copy=False)
         folder = Path(rel).parent
         manifest = json.loads((self.meta["assets"] / rel).read_text(encoding="utf-8"))
-        cols_path = self.meta["assets"] / folder / "grid-columns.txt"
-        if not cols_path.is_file():
-            raise ContentError(f"{name}: AUDIO-GRID: needs {cols_path.relative_to(ROOT)}")
-        cols = [
-            [x.strip() for x in line.split("|")]
-            for line in cols_path.read_text(encoding="utf-8").splitlines()
-            if line.strip()
-        ]
-        if not all(len(c) == GRID_COLUMN_CELLS and c[2] in ("real", "synthetic") for c in cols):
-            raise ContentError(
-                f"{name}: grid-columns.txt lines are 'system | label | real or synthetic'"
-            )
+        cols = _grid_columns(self.meta["assets"] / folder / "grid-columns.txt", name)
         by = {(c["sentence"], c["system"]): c for c in manifest["clips"]}
         sentences = sorted({c["sentence"] for c in manifest["clips"]})
         head = '<th scope="col"><span class="sr-only">Sentence</span></th>' + "".join(
@@ -1571,20 +1590,7 @@ class Page:
                 tags = (["synthetic"] if kind == "synthetic" else []) + (
                     ["failed to stop"] if c.get("stop_failure") else []
                 )
-                f = self.asset(str(folder / c["file"]))
-                kinds = "".join(
-                    f'<span class="tp-clip-kind">{esc(t)}</span>'
-                    if t == "synthetic"
-                    else f'<span class="tp-tag">{esc(t)}</span>'
-                    for t in tags
-                )
-                tds += (
-                    f'<td><span class="tp-grid-col" aria-hidden="true">{esc(label)}</span>'
-                    f'<audio controls preload="none" src="{esc(f)}" '
-                    f'aria-label="{esc(", ".join([f"Sentence {n}", label] + tags))}"></audio>'
-                    + (f'<span class="tp-clip-tags">{kinds}</span>' if kinds else "")
-                    + "</td>"
-                )
+                tds += _grid_cell(n, label, tags, self.asset(str(folder / c["file"])))
             body += f'<tr data-sentence="{n}"><th scope="row">sentence {n}</th>{tds}</tr>'
         grid = (
             f'<div class="tp-grid" role="region" aria-label="Every clip, by sentence" tabindex="0">'
@@ -1811,11 +1817,18 @@ def link_rows(index_html: str, pages: dict[int, str]) -> str:
     (span.track-ext, inside the track body) can't sit inside that link, so it is kept in
     data attributes while the row is linked and put back when it isn't. Rows without a
     page are plain. Idempotent: it first undoes its own earlier changes (data-page)."""
+    s = _unlink_rows(index_html)
+    for number, slug in pages.items():
+        s = _link_row(s, number, slug)
+    return s
+
+
+def _unlink_rows(index_html: str) -> str:
     s = index_html
     while True:
         m = re.search(r'<a class="(track[^"]*)" href="[^"]*" data-page="[^"]*"([^>]*)>', s)
         if not m:
-            break
+            return s
         end = find_close(s, m.start(), "a")
         inner = s[m.end() : end - len("</a>")]
         ext = dict(re.findall(r'data-ext-(href|label)="([^"]*)"', m.group(2)))
@@ -1835,42 +1848,42 @@ def link_rows(index_html: str, pages: dict[int, str]) -> str:
             + s[end:]
         )
 
-    for number, slug in pages.items():
-        m = re.search(
-            rf'<(div|a) class="(track[^"]*)"([^>]*)>\s*<span class="track-no">{number}</span>', s
+
+def _link_row(s: str, number: int, slug: str) -> str:
+    m = re.search(
+        rf'<(div|a) class="(track[^"]*)"([^>]*)>\s*<span class="track-no">{number}</span>', s
+    )
+    if not m:
+        raise ContentError(f"track {number} is not on the main page")
+    attrs = m.group(3).strip()  # only an id (the row's anchor) may sit beside the class
+    if m.group(1) != "div" or (attrs and not re.fullmatch(r'id="[^"]+"', attrs)):
+        raise ContentError(
+            f'track {number}\'s row on the main page must be a plain <div class="track ..."> '
+            "(an external link goes in a span.track-ext inside it, or on the track page)"
         )
-        if not m:
-            raise ContentError(f"track {number} is not on the main page")
-        attrs = m.group(3).strip()  # only an id (the row's anchor) may sit beside the class
-        if m.group(1) != "div" or (attrs and not re.fullmatch(r'id="[^"]+"', attrs)):
-            raise ContentError(
-                f'track {number}\'s row on the main page must be a plain <div class="track ..."> '
-                "(an external link goes in a span.track-ext inside it, or on the track page)"
-            )
-        end = find_close(s, m.start(), "div")
-        inner = s[s.index(">", m.start()) + 1 : end - len("</div>")]
-        extra = ""
-        e = EXT_LINK.search(inner)
-        if e:
-            extra = f' data-ext-href="{e.group(1)}" data-ext-label="{e.group(2)}"'
-            inner = inner[: e.start()] + inner[e.end() :]
-        # A two-part row's "continues in 11 →" link can't sit inside the row's link: it is text
-        # (with its target kept) while the row is linked, and a link again when it isn't.
-        inner = re.sub(
-            r'<a class="track-part-link" href="([^"]+)">([^<]+)</a>',
-            r'<span class="track-part-link" data-href="\1">\2</span>',
-            inner,
+    end = find_close(s, m.start(), "div")
+    inner = s[s.index(">", m.start()) + 1 : end - len("</div>")]
+    extra = ""
+    e = EXT_LINK.search(inner)
+    if e:
+        extra = f' data-ext-href="{e.group(1)}" data-ext-label="{e.group(2)}"'
+        inner = inner[: e.start()] + inner[e.end() :]
+    # A two-part row's "continues in 11 →" link can't sit inside the row's link: it is text
+    # (with its target kept) while the row is linked, and a link again when it isn't.
+    inner = re.sub(
+        r'<a class="track-part-link" href="([^"]+)">([^<]+)</a>',
+        r'<span class="track-part-link" data-href="\1">\2</span>',
+        inner,
+    )
+    if "<a " in inner:
+        raise ContentError(
+            f"track {number}'s row has a link other than its span.track-ext; a linked row "
+            f"can't hold one"
         )
-        if "<a " in inner:
-            raise ContentError(
-                f"track {number}'s row has a link other than its span.track-ext; a linked row "
-                f"can't hold one"
-            )
-        s = (
-            s[: m.start()] + f'<a class="{m.group(2)}" href="tracks/{slug}/" '
-            f'data-page="{slug}"{extra}{" " + attrs if attrs else ""}>' + inner + "</a>" + s[end:]
-        )
-    return s
+    return (
+        s[: m.start()] + f'<a class="{m.group(2)}" href="tracks/{slug}/" '
+        f'data-page="{slug}"{extra}{" " + attrs if attrs else ""}>' + inner + "</a>" + s[end:]
+    )
 
 
 def when_rows(
@@ -2630,31 +2643,7 @@ def built_with_grid(
     html_list, n, _ = papers[0]
     if grids:
         dl, dn, _ = grids[0]
-        m = re.search(
-            r'<div class="tp-built-row tp-built-row--papers"><dt>papers</dt><dd>(.*?)</dd></div>',
-            dl,
-        )
-        if m:  # a papers | text row: the list, then the text
-            dl = dl.replace(
-                m.group(0),
-                f'<div class="tp-built-row '
-                f'tp-built-row--papers"><dt>papers</dt><dd>{html_list}'
-                f"<p>{m.group(1)}</p></dd></div>",
-            )
-        else:  # before attribution and made with, after the rest
-            row = (
-                f'<div class="tp-built-row '
-                f'tp-built-row--papers"><dt>papers</dt><dd>{html_list}</dd></div>'
-            )
-            at = re.search(
-                r'<div class="tp-built-row tp-built-row--(?:attribution|made-with)">', dl
-            )
-            dl = (
-                dl[: at.start()] + row + dl[at.start() :]
-                if at
-                else dl.replace("</dl>", row + "</dl>")
-            )
-        merged = (dl, dn + n, "text")
+        merged = (_with_papers_row(dl, html_list), dn + n, "text")
         return [merged if b is grids[0] else b for b in rest]
     return [
         (
@@ -2664,6 +2653,27 @@ def built_with_grid(
             "text",
         )
     ] + rest
+
+
+def _with_papers_row(dl: str, html_list: str) -> str:
+    """The built-with grid with the papers list as its papers row: before a papers | text
+    row's text when there is one, else before attribution and made with, after the rest."""
+    m = re.search(
+        r'<div class="tp-built-row tp-built-row--papers"><dt>papers</dt><dd>(.*?)</dd></div>',
+        dl,
+    )
+    if m:
+        return dl.replace(
+            m.group(0),
+            f'<div class="tp-built-row '
+            f'tp-built-row--papers"><dt>papers</dt><dd>{html_list}'
+            f"<p>{m.group(1)}</p></dd></div>",
+        )
+    row = (
+        f'<div class="tp-built-row tp-built-row--papers"><dt>papers</dt><dd>{html_list}</dd></div>'
+    )
+    at = re.search(r'<div class="tp-built-row tp-built-row--(?:attribution|made-with)">', dl)
+    return dl[: at.start()] + row + dl[at.start() :] if at else dl.replace("</dl>", row + "</dl>")
 
 
 def data_sections(meta: dict) -> list[dict]:

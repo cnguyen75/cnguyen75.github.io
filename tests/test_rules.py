@@ -28,9 +28,6 @@ AS_OF_ALLOWED = "content/lately/"
 JUDGEMENT = {
     ("build.py", "parse_sections", "nesting"),
     ("build.py", "parse_data_body", "nesting"),
-    ("build.py", "audio_grid", "function-length"),
-    ("build.py", "link_rows", "function-length"),
-    ("build.py", "built_with_grid", "function-length"),
     ("tests/run.py", "main", "function-length"),
     ("tests/test_build.py", "test_main_page_parts", "function-length"),
     ("tests/test_build.py", "test_main_page_work_rows", "function-length"),
