@@ -85,7 +85,7 @@ class Progress(unittest.TestCase):
     def render(self, **kw: object) -> str:
         meta = self.read(**kw)
         doc, _ = build.render(
-            meta, list(TRACKLIST), {"04": meta}, len(TRACKLIST), drafts_build=True
+            meta, build.SiteContext(list(TRACKLIST), len(TRACKLIST), {"04": meta})
         )
         return doc
 
@@ -276,7 +276,7 @@ class Progress(unittest.TestCase):
                 sections={"what's next": line}, front={"ready": "true" if ready_self else "false"}
             )
             tl = TRACKLIST + [("15", "Other", "side b. research", "research")]
-            doc, _ = build.render(meta, tl, dict(pages, **{"04": meta}), len(tl), drafts_build=True)
+            doc, _ = build.render(meta, build.SiteContext(tl, len(tl), dict(pages, **{"04": meta})))
             return doc
 
         self.assertIn(
@@ -302,7 +302,7 @@ class Progress(unittest.TestCase):
                 front={"part": "part one | 12", "ready": "true" if ready_self else "false"}
             )
             tl = TRACKLIST + [("12", "Other", "side b. research", "research")]
-            doc, _ = build.render(meta, tl, dict(pages, **{"04": meta}), len(tl), drafts_build=True)
+            doc, _ = build.render(meta, build.SiteContext(tl, len(tl), dict(pages, **{"04": meta})))
             return re.search(
                 r'<nav class="tp-part tp-part-bar" aria-label="Two parts">(.*?)</nav>', doc
             ).group(1)
@@ -321,10 +321,9 @@ class Progress(unittest.TestCase):
         meta = self.read(front={"part": "part two | 12"})
         doc, _ = build.render(
             meta,
-            TRACKLIST + [("12", "Other", "side b. research", "research")],
-            {"04": meta},
-            2,
-            drafts_build=True,
+            build.SiteContext(
+                TRACKLIST + [("12", "Other", "side b. research", "research")], 2, {"04": meta}
+            ),
         )
         self.assertIn(
             '<span class="tp-part-seg">part one of two</span><span class="tp-part-seg is-current" '
@@ -650,12 +649,9 @@ class Progress(unittest.TestCase):
             "pre-registered personalisation study; results in the manuscript in preparation.",
             index,
         )
-        self.assertNotIn(
-            "sample-badge",
-            build.render(self.read(), list(TRACKLIST), {"04": self.read()}, 1, drafts_build=True)[
-                0
-            ],
-        )
+        meta = self.read()
+        doc, _ = build.render(meta, build.SiteContext(list(TRACKLIST), 1, {"04": meta}))
+        self.assertNotIn("sample-badge", doc)
 
     # FIGURE: ALT: gives the text alternative for an SVG without a <title>; OVERLAY: inlines
     # the figure and draws a second SVG's contents over it, leaving the figure file as it is.
@@ -921,7 +917,7 @@ def site_links() -> list[tuple[str, str, str]]:
         )
         meta = build.read_page(path)
         pages["track page"] = build.render(
-            meta, list(TRACKLIST), {"04": meta}, len(TRACKLIST), drafts_build=True
+            meta, build.SiteContext(list(TRACKLIST), len(TRACKLIST), {"04": meta})
         )[0]
     data_meta = build.read_data_page(
         build.ROOT / "content/lately/watching.md",

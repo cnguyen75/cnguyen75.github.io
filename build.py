@@ -24,6 +24,7 @@ no data is ever written into the built pages. See README.md, "Lately in depth".
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 import datetime
 import html
 import json
@@ -271,6 +272,16 @@ DATA_LEFT_OUT = {
     "eating.rerank_drift": "replaced on the page by safe_bet (2026-10-18)",
 }
 SCHEMA_PATH = "data/lately.schema.json"
+
+
+@dataclass(frozen=True)
+class SiteContext:
+    """What a page needs from the rest of its build: the tracklist, whose first `listed`
+    entries are the main page's tracks, and the pages built alongside it by track number."""
+
+    tracklist: list[tuple[int, str, str, str]]
+    listed: int
+    pages_here: dict[int, dict]
 
 
 class ContentError(Exception):
@@ -749,7 +760,7 @@ def build_data_pages(schema: dict) -> list[dict]:
     tracklist = read_tracklist(index_html)
     pages = read_data_pages(schema, index_html)
     pages_here = dict(ready_track_pages(), **{m["track"]: m for m in pages})
-    write_pages(ROOT / "lately", pages, tracklist, pages_here, len(tracklist), drafts_build=False)
+    write_pages(ROOT / "lately", pages, SiteContext(tracklist, len(tracklist), pages_here))
     (ROOT / "lately" / ".gitignore").write_text(
         f"# Written by build.py.\n{OUT_MARK}\n", encoding="utf-8"
     )
@@ -764,7 +775,7 @@ def render_data_page(meta: dict) -> str:
     if meta["feed"] not in numbers:
         raise ContentError(f"the {meta['feed']} panel on the main page has no track number")
     meta["track"] = meta["number"] = numbers[meta["feed"]]
-    return render(meta, tracklist, {meta["track"]: meta}, len(tracklist), drafts_build=False)[0]
+    return render(meta, SiteContext(tracklist, len(tracklist), {meta["track"]: meta}))[0]
 
 
 # ---------- Markdown subset ----------
@@ -2037,14 +2048,7 @@ def side_for(tracklist: list[tuple[int, str, str, str]], letter: str) -> tuple[s
     raise ContentError(f"no side {letter!r} on the main page")
 
 
-def render(
-    meta: dict,
-    tracklist: list[tuple[int, str, str, str]],
-    pages_here: dict[int, dict],
-    listed: int,
-    *,
-    drafts_build: bool,
-) -> tuple[str, list[tuple[Path, str]]]:
+def render(meta: dict, site: SiteContext) -> tuple[str, list[tuple[Path, str]]]:
     page = Page(meta)
     home = "../../"
     album = meta["register"] == "album"
@@ -2054,11 +2058,11 @@ def render(
         album or progress or data
     )  # reading-time stamps and the clock (data: filled in the browser)
     num = meta["track"]
-    by_no = {t[0]: t for t in tracklist}
+    by_no = {t[0]: t for t in site.tracklist}
     if num not in by_no:
         raise ContentError(f"track {num} is not on the main page")
     _, _, side_label, side_id = by_no[num]
-    on_list = num in {t[0] for t in tracklist[:listed]}
+    on_list = num in {t[0] for t in site.tracklist[: site.listed]}
     side_short = side_label.split(",")[0]
     # Sides B and C carry their months (when:) under the title on the card and in the kicker.
     if side_id in ("research", "projects") and not meta.get("when"):
@@ -2079,7 +2083,9 @@ def render(
         return m["ready"] or not meta["ready"]
 
     TRACK_LINKS.clear()
-    TRACK_LINKS.update({n: href_to(meta, m) for n, m in pages_here.items() if linkable_page(m)})
+    TRACK_LINKS.update(
+        {n: href_to(meta, m) for n, m in site.pages_here.items() if linkable_page(m)}
+    )
 
     # sections, their reading time, and the blocks the play control pauses at
     sections, t = [], 0.0
@@ -2169,21 +2175,25 @@ def render(
 
     # previous and next among pages in this build. Ready pages only ever link ready
     # pages, so they come out the same with or without --drafts.
-    linkable = [t for t in tracklist if t[0] in pages_here and linkable_page(pages_here[t[0]])]
+    linkable = [
+        t
+        for t in site.tracklist
+        if t[0] in site.pages_here and linkable_page(site.pages_here[t[0]])
+    ]
     order = [t[0] for t in linkable]
     pos = order.index(num)
     nav = []
     if pos > 0:
         p = by_no[order[pos - 1]]
         nav.append(
-            f'<a class="tp-prev" href="{href_to(meta, pages_here[p[0]])}"><span '
+            f'<a class="tp-prev" href="{href_to(meta, site.pages_here[p[0]])}"><span '
             f'class="tp-other-label">← previous · {p[0]}</span>'
             f'<span class="tp-other-title">{esc(p[1])}</span></a>'
         )
     if pos < len(order) - 1:  # the last page (26, lifting) has no next
         n = by_no[order[pos + 1]]
         nav.append(
-            f'<a class="tp-next" href="{href_to(meta, pages_here[n[0]])}" data-stop><span '
+            f'<a class="tp-next" href="{href_to(meta, site.pages_here[n[0]])}" data-stop><span '
             f'class="tp-other-label">next · {n[0]} →</span>'
             f'<span class="tp-other-title">{esc(n[1])}</span></a>'
         )
@@ -2292,7 +2302,7 @@ def render(
         if draft
         else ""
     )
-    track_of = f" of {listed}" if on_list else " · not on the tracklist yet"
+    track_of = f" of {site.listed}" if on_list else " · not on the tracklist yet"
     clock_html = (
         f'<span class="tp-clock"><span class="tp-clock-now">0:00</span> / '
         f'<span class="tp-clock-total">{clock(total)}</span></span>'
@@ -2523,15 +2533,7 @@ def data_built_with(meta: dict) -> str:
     return f'<dl class="tp-built">{"".join(rows)}</dl>'
 
 
-def write_pages(
-    out_root: Path,
-    metas: list[dict],
-    tracklist: list[tuple[int, str, str, str]],
-    pages_here: dict[int, dict],
-    listed: int,
-    *,
-    drafts_build: bool,
-) -> None:
+def write_pages(out_root: Path, metas: list[dict], site: SiteContext) -> None:
     """Writes each page in metas to out_root/<slug>/, removing earlier output there that
     this build doesn't produce. Only folders build.py made are touched: those with OUT_MARK,
     those inside a site folder it assembled, and those under a root whose .gitignore it wrote
@@ -2543,7 +2545,7 @@ def write_pages(
         if d.is_dir() and (d / OUT_MARK).exists() and d.name not in keep:
             shutil.rmtree(d)
     for m in metas:
-        doc, copies = render(m, tracklist, pages_here, listed, drafts_build=drafts_build)
+        doc, copies = render(m, site)
         out = out_root / m["slug"]
         if out.exists():
             if not owned and not (out / OUT_MARK).exists():
@@ -2645,28 +2647,15 @@ def main() -> None:
 
     # The site itself only ever holds ready pages, with or without --drafts.
     out_root = ROOT / "tracks"
-    write_pages(
-        out_root,
-        ready,
-        tracklist,
-        dict(by_track, **{m["track"]: m for m in ready}),
-        listed,
-        drafts_build=False,
-    )
+    site = SiteContext(tracklist, listed, dict(by_track, **{m["track"]: m for m in ready}))
+    write_pages(out_root, ready, site)
     (out_root / ".gitignore").write_text(
         "# Written by build.py. Only pages marked ready may be committed; drafts stay "
         "local.\n*\n!.gitignore\n" + "".join(f"!/{m['slug']}/\n" for m in ready) + f"{OUT_MARK}\n",
         encoding="utf-8",
     )
 
-    write_pages(
-        ROOT / "lately",
-        data_pages,
-        tracklist,
-        dict(by_track, **{m["track"]: m for m in ready}),
-        listed,
-        drafts_build=False,
-    )
+    write_pages(ROOT / "lately", data_pages, site)
     (ROOT / "lately" / ".gitignore").write_text(
         f"# Written by build.py.\n{OUT_MARK}\n", encoding="utf-8"
     )
@@ -2705,9 +2694,11 @@ def main() -> None:
         shutil.rmtree(preview)
     if args.drafts:
         assemble_site(preview)
-        here = dict(by_track, **{m["track"]: m for m in building})
-        write_pages(preview / "tracks", building, tracklist, here, listed, drafts_build=True)
-        write_pages(preview / "lately", data_pages, tracklist, here, listed, drafts_build=True)
+        preview_site = SiteContext(
+            tracklist, listed, dict(by_track, **{m["track"]: m for m in building})
+        )
+        write_pages(preview / "tracks", building, preview_site)
+        write_pages(preview / "lately", data_pages, preview_site)
         (preview / "index.html").write_text(
             link_rows(new_index, {m["track"]: m["slug"] for m in building}), encoding="utf-8"
         )
