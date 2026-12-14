@@ -349,7 +349,7 @@ def check_progress(meta: dict, name: str) -> None:
         )
 
 
-def parse_date(s: str, what: str, month_only: bool = True) -> tuple[str, str]:
+def parse_date(s: str, what: str, *, month_only: bool = True) -> tuple[str, str]:
     """(datetime attribute, display text) for YYYY-MM-DD, or YYYY-MM when month_only is allowed."""
     m = re.fullmatch(r"(\d{4})-(\d{2})(?:-(\d{2}))?", s)
     if not m or (m.group(3) is None and not month_only):
@@ -737,7 +737,7 @@ def build_data_pages(schema: dict) -> list[dict]:
     tracklist = read_tracklist(index_html)
     pages = read_data_pages(schema, index_html)
     pages_here = dict(ready_track_pages(), **{m["track"]: m for m in pages})
-    write_pages(ROOT / "lately", pages, tracklist, pages_here, False, len(tracklist))
+    write_pages(ROOT / "lately", pages, tracklist, pages_here, len(tracklist), drafts_build=False)
     (ROOT / "lately" / ".gitignore").write_text(
         f"# Written by build.py.\n{OUT_MARK}\n", encoding="utf-8"
     )
@@ -752,7 +752,7 @@ def render_data_page(meta: dict) -> str:
     if meta["feed"] not in numbers:
         raise ContentError(f"the {meta['feed']} panel on the main page has no track number")
     meta["track"] = meta["number"] = numbers[meta["feed"]]
-    return render(meta, tracklist, {meta["track"]: meta}, False, len(tracklist))[0]
+    return render(meta, tracklist, {meta["track"]: meta}, len(tracklist), drafts_build=False)[0]
 
 
 # ---------- Markdown subset ----------
@@ -878,7 +878,7 @@ class Page:
         self.css = []  # rules hoisted out of inlined SVGs, written as figures.css
         self.held = 0  # HELD: notes (content waiting on a collaborator); a ready page may have none
 
-    def asset(self, name: str, inline_svg: bool = False, copy: bool = True) -> str:
+    def asset(self, name: str, *, inline_svg: bool = False, copy: bool = True) -> str:
         """A file in the page's asset folder. Marker drafts name it as <slug>/path."""
         if name.startswith(self.meta["slug"] + "/"):
             name = name[len(self.meta["slug"]) + 1 :]
@@ -899,7 +899,7 @@ class Page:
             self.copies.append((path, name))
         return name
 
-    def blocks(self, lines: list[str], first: bool = False) -> list[tuple[str, int, str]]:
+    def blocks(self, lines: list[str], *, first: bool = False) -> list[tuple[str, int, str]]:
         """Returns [(html, words, kind)] for one section; kind marks figures for the play
         control."""
         out, i = [], 0
@@ -1070,7 +1070,7 @@ class Page:
             if fields.get(f)
         )
 
-        def need(ok: bool, what: str) -> None:
+        def need(ok: object, what: str) -> None:
             if not ok:
                 raise ContentError(f"{name}: {kind}: {what}")
 
@@ -1346,11 +1346,9 @@ class Page:
             f'aria-label="{esc(", ".join([aria] + tags))}"></audio></div>'
         )
 
-    def audio_manifest(self, any_clip: bool) -> dict[str, dict] | None:
+    def audio_manifest(self, any_clip: str) -> dict[str, dict] | None:
         """{file name: clip} from manifest.json next to the clips, if there is one. Only the
         fields the page needs are read; the manifest itself is never published."""
-        import json
-
         path = (
             self.meta["assets"]
             / Path(
@@ -2003,8 +2001,9 @@ def render(
     meta: dict,
     tracklist: list[tuple[int, str, str, str]],
     pages_here: dict[int, dict],
-    drafts_build: bool,
     listed: int,
+    *,
+    drafts_build: bool,
 ) -> tuple[str, list[tuple[Path, str]]]:
     page = Page(meta)
     home = "../../"
@@ -2489,8 +2488,9 @@ def write_pages(
     metas: list[dict],
     tracklist: list[tuple[int, str, str, str]],
     pages_here: dict[int, dict],
-    drafts_build: bool,
     listed: int,
+    *,
+    drafts_build: bool,
 ) -> None:
     """Writes each page in metas to out_root/<slug>/, removing earlier output there that
     this build doesn't produce. Only folders build.py made are touched: those with OUT_MARK,
@@ -2503,7 +2503,7 @@ def write_pages(
         if d.is_dir() and (d / OUT_MARK).exists() and d.name not in keep:
             shutil.rmtree(d)
     for m in metas:
-        doc, copies = render(m, tracklist, pages_here, drafts_build, listed)
+        doc, copies = render(m, tracklist, pages_here, listed, drafts_build=drafts_build)
         out = out_root / m["slug"]
         if out.exists():
             if not owned and not (out / OUT_MARK).exists():
@@ -2606,7 +2606,12 @@ def main() -> None:
     # The site itself only ever holds ready pages, with or without --drafts.
     out_root = ROOT / "tracks"
     write_pages(
-        out_root, ready, tracklist, dict(by_track, **{m["track"]: m for m in ready}), False, listed
+        out_root,
+        ready,
+        tracklist,
+        dict(by_track, **{m["track"]: m for m in ready}),
+        listed,
+        drafts_build=False,
     )
     (out_root / ".gitignore").write_text(
         "# Written by build.py. Only pages marked ready may be committed; drafts stay "
@@ -2619,8 +2624,8 @@ def main() -> None:
         data_pages,
         tracklist,
         dict(by_track, **{m["track"]: m for m in ready}),
-        False,
         listed,
+        drafts_build=False,
     )
     (ROOT / "lately" / ".gitignore").write_text(
         f"# Written by build.py.\n{OUT_MARK}\n", encoding="utf-8"
@@ -2661,8 +2666,8 @@ def main() -> None:
     if args.drafts:
         assemble_site(preview)
         here = dict(by_track, **{m["track"]: m for m in building})
-        write_pages(preview / "tracks", building, tracklist, here, True, listed)
-        write_pages(preview / "lately", data_pages, tracklist, here, True, listed)
+        write_pages(preview / "tracks", building, tracklist, here, listed, drafts_build=True)
+        write_pages(preview / "lately", data_pages, tracklist, here, listed, drafts_build=True)
         (preview / "index.html").write_text(
             link_rows(new_index, {m["track"]: m["slug"] for m in building}), encoding="utf-8"
         )

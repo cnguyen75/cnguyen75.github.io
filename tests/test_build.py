@@ -84,7 +84,9 @@ class Progress(unittest.TestCase):
 
     def render(self, **kw: object) -> str:
         meta = self.read(**kw)
-        doc, _ = build.render(meta, list(TRACKLIST), {"04": meta}, True, len(TRACKLIST))
+        doc, _ = build.render(
+            meta, list(TRACKLIST), {"04": meta}, len(TRACKLIST), drafts_build=True
+        )
         return doc
 
     # Sections, in order: question, approach, where it stands, results (optional),
@@ -269,24 +271,25 @@ class Progress(unittest.TestCase):
         line = "See [the other page](track:15) for more."
         other = {"slug": "other-page", "ready": False}
 
-        def render_with(ready_self: bool, pages: dict[int, dict]) -> str:
+        def render_with(pages: dict[int, dict], *, ready_self: bool) -> str:
             meta = self.read(
                 sections={"what's next": line}, front={"ready": "true" if ready_self else "false"}
             )
             tl = TRACKLIST + [("15", "Other", "side b. research", "research")]
-            doc, _ = build.render(meta, tl, dict(pages, **{"04": meta}), True, len(tl))
+            doc, _ = build.render(meta, tl, dict(pages, **{"04": meta}), len(tl), drafts_build=True)
             return doc
 
         self.assertIn(
-            '<a href="../other-page/">the other page</a>', render_with(False, {"15": other})
+            '<a href="../other-page/">the other page</a>',
+            render_with({"15": other}, ready_self=False),
         )
-        self.assertIn("See the other page for more.", render_with(True, {"15": other}))
+        self.assertIn("See the other page for more.", render_with({"15": other}, ready_self=True))
         self.assertIn(
             '<a href="../other-page/">the other page</a>',
-            render_with(True, {"15": dict(other, ready=True)}),
+            render_with({"15": dict(other, ready=True)}, ready_self=True),
         )
         self.assertIn(
-            "See the other page for more.", render_with(False, {})
+            "See the other page for more.", render_with({}, ready_self=False)
         )  # not built: text only
 
     # part: marks one page of a two-part story. Its hero shows the label and links the
@@ -294,12 +297,12 @@ class Progress(unittest.TestCase):
     def test_two_part_story(self) -> None:
         other = {"slug": "other-page", "ready": False, "title": "Other", "part_label": "part two"}
 
-        def render_with(ready_self: bool, pages: dict[int, dict]) -> re.Match[str] | None:
+        def render_with(pages: dict[int, dict], *, ready_self: bool) -> re.Match[str] | None:
             meta = self.read(
                 front={"part": "part one | 12", "ready": "true" if ready_self else "false"}
             )
             tl = TRACKLIST + [("12", "Other", "side b. research", "research")]
-            doc, _ = build.render(meta, tl, dict(pages, **{"04": meta}), True, len(tl))
+            doc, _ = build.render(meta, tl, dict(pages, **{"04": meta}), len(tl), drafts_build=True)
             return re.search(
                 r'<nav class="tp-part tp-part-bar" aria-label="Two parts">(.*?)</nav>', doc
             ).group(1)
@@ -309,10 +312,10 @@ class Progress(unittest.TestCase):
         mine = '<span class="tp-part-seg is-current" aria-current="page">part one of two</span>'
         link = mine + '<a class="tp-part-seg" href="../other-page/">part two of two</a>'
         plain = mine + '<span class="tp-part-seg">part two of two</span>'
-        self.assertEqual(render_with(False, {"12": other}), link)
-        self.assertEqual(render_with(True, {"12": other}), plain)  # other part not ready
-        self.assertEqual(render_with(True, {"12": dict(other, ready=True)}), link)
-        self.assertEqual(render_with(False, {}), plain)
+        self.assertEqual(render_with({"12": other}, ready_self=False), link)
+        self.assertEqual(render_with({"12": other}, ready_self=True), plain)  # other part not ready
+        self.assertEqual(render_with({"12": dict(other, ready=True)}, ready_self=True), link)
+        self.assertEqual(render_with({}, ready_self=False), plain)
         self.assertNotIn("tp-part", self.render())
         # Part two's bar keeps part one first.
         meta = self.read(front={"part": "part two | 12"})
@@ -320,8 +323,8 @@ class Progress(unittest.TestCase):
             meta,
             TRACKLIST + [("12", "Other", "side b. research", "research")],
             {"04": meta},
-            True,
             2,
+            drafts_build=True,
         )
         self.assertIn(
             '<span class="tp-part-seg">part one of two</span><span class="tp-part-seg is-current" '
@@ -649,7 +652,9 @@ class Progress(unittest.TestCase):
         )
         self.assertNotIn(
             "sample-badge",
-            build.render(self.read(), list(TRACKLIST), {"04": self.read()}, True, 1)[0],
+            build.render(self.read(), list(TRACKLIST), {"04": self.read()}, 1, drafts_build=True)[
+                0
+            ],
         )
 
     # FIGURE: ALT: gives the text alternative for an SVG without a <title>; OVERLAY: inlines
@@ -916,7 +921,7 @@ def site_links() -> list[tuple[str, str, str]]:
         )
         meta = build.read_page(path)
         pages["track page"] = build.render(
-            meta, list(TRACKLIST), {"04": meta}, True, len(TRACKLIST)
+            meta, list(TRACKLIST), {"04": meta}, len(TRACKLIST), drafts_build=True
         )[0]
     data_meta = build.read_data_page(
         build.ROOT / "content/lately/watching.md",

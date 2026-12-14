@@ -39,7 +39,6 @@ JUDGEMENT = {
     ("build.py", "component", "nesting"),
     ("build.py", "link_rows", "function-length"),
     ("build.py", "render", "function-length"),
-    ("build.py", "render", "parameters"),
     ("build.py", "render", "nesting"),
     ("build.py", "built_with_grid", "function-length"),
     ("build.py", "write_pages", "parameters"),
