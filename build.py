@@ -419,10 +419,11 @@ def parse_sections(body: str, name: str) -> list[dict]:
             title = h.group(1).strip()
             cur = {"title": title, "id": h.group(2) or slugify(title), "lines": []}
             sections.append(cur)
-        elif cur is not None:
-            cur["lines"].append(line)
-        elif line.strip():
+            continue
+        if cur is None and line.strip():
             raise ContentError(f"{name}: text before the first ## section")
+        if cur is not None:
+            cur["lines"].append(line)
     if not sections:
         raise ContentError(f"{name}: no sections")
     ids = [s["id"] for s in sections]
@@ -721,10 +722,11 @@ def parse_data_body(body: str, name: str) -> list[dict]:
                 )
             cur = {"title": title, "id": DATA_GROUP_IDS[title], "lines": []}
             groups.append(cur)
-        elif cur is not None:
-            cur["lines"].append(line)
-        elif line.strip():
+            continue
+        if cur is None and line.strip():
             raise ContentError(f"{name}: text before the first # group")
+        if cur is not None:
+            cur["lines"].append(line)
     if [g["title"] for g in groups] != list(DATA_GROUPS):
         raise ContentError(
             f"{name}: a data page has the groups '# {DATA_GROUPS[0]}' then '# {DATA_GROUPS[1]}', "

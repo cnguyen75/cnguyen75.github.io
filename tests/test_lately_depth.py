@@ -2499,13 +2499,12 @@ class Drawing(unittest.TestCase):
         for feed in FEEDS:
             with self.subTest(feed=feed):
                 d = draw(f"lately/{feed}/")
-                for s in d["sections"]:
-                    for sl in s["slots"]:
-                        for b in sl["blocks"]:
-                            self.assertNotEqual(
-                                b["status"], "not in the data yet", (s["id"], sl["stat"])
-                            )
-                            self.assertNotIn("doesn't draw it yet", b["text"], sl["stat"])
+                drawn_blocks = [
+                    (s, sl, b) for s in d["sections"] for sl in s["slots"] for b in sl["blocks"]
+                ]
+                for s, sl, b in drawn_blocks:
+                    self.assertNotEqual(b["status"], "not in the data yet", (s["id"], sl["stat"]))
+                    self.assertNotIn("doesn't draw it yet", b["text"], sl["stat"])
                 self.assertIsNone(d["waiting"])  # the "more statistics" line is gone
         lifting = draw("lately/lifting/")
         self.assertTrue(blocks(lifting, "lifting.relative_strength.*"))

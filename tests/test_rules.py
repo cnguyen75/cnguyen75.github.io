@@ -2,7 +2,7 @@
 finding in a tracked file fails it. Prose rules apply to content/, index.html, README.md, DESIGN.md
 and HANDOFF.md; the "as of" pattern is allowed only inside the lately templates, whose built-with
 row carries it. The judgement items the rule-book leaves to the reader (function length, nesting,
-parameters) are listed here by file and function, and any new one fails too.
+parameters) left open on purpose are listed here by file and function; any other fails too.
 Run: python3 -m unittest discover tests"""
 
 from __future__ import annotations
@@ -23,13 +23,9 @@ HANDOFF = Path.home() / "Personal" / "site-handoff" / "HANDOFF.md"
 PROSE_RULES = {"banned-word", "banned-pattern", "heading-case"}
 PROSE_SCOPE = ("content/", "index.html", "README.md", "DESIGN.md")
 AS_OF_ALLOWED = "content/lately/"
-# Judgement items left open on purpose: (file, function, rule). Each is a function that does one
-# job in one pass over a page or a fixture; splitting it would add names without adding meaning.
-JUDGEMENT = {
-    ("build.py", "parse_sections", "nesting"),
-    ("build.py", "parse_data_body", "nesting"),
-    ("tests/test_lately_depth.py", "test_every_statistic_has_a_renderer", "nesting"),
-}
+# Judgement items left open on purpose: (file, function, rule). None are open; an entry needs
+# a function that does one job in one pass, where splitting would add names without meaning.
+JUDGEMENT: set[tuple[str, str, str]] = set()
 # The main page's live rows are filled from a results file at build time (build.py, fill_live), so
 # their text is the file's, not prose written here.
 LIVE_TEXT = re.compile(r'(<span class="track-live"[^>]*>)[^<]*(</span>)')
