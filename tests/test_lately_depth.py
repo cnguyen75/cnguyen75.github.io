@@ -480,6 +480,49 @@ def can_draw() -> bool:
 
 
 def variant(name: str) -> dict:
+    d = _base_fixture()
+    edits = {
+        "yahoo": _include_yahoo_source,
+        "yahoo platform": _add_yahoo_platform,
+        "old file": _make_old_file,
+        "no censor days": _drop_censor_days,
+        "not available": _make_enduring_unavailable,
+        "one clear": _clear_only_horror,
+        "none clear": _clear_no_genre,
+        "hr crosses": _make_hazard_ratio_cross_one,
+        "hr below": _make_hazard_ratio_below_one,
+        "director pair": _pair_directors,
+        "films waiting": _make_films_wait,
+        "waiting": _make_new_statistics_wait,
+        "panel small": _shrink_strength_index_sample,
+        "small no value": _make_small_sample_without_value,
+        "no all list": _drop_all_waiver_adds,
+        "few predictions": _store_few_predictions,
+        "finished tiered": _add_finished_tiered_show,
+        "young archive": _make_young_listening_archive,
+        "no hours": _log_no_hours,
+        "nothing logged": _log_nothing,
+        "places": _list_places,
+        "two genre months": _keep_two_genre_months,
+        "better schedules": _favour_other_schedules,
+        "labelled others": _label_other_team,
+        "crowded tier": _crowd_s_tier,
+        "named leagues": _name_leagues,
+        "no bids": _drop_bids,
+        "per week": _end_time_budget_today,
+        "no splits": _drop_strength_splits,
+        "weigh-in gap": _skip_weigh_ins,
+        "kept includes zero": _widen_strength_kept_to_zero,
+    }
+    if name in edits:
+        edits[name](d)
+    a = d["analysis"]
+    a["eating"]["scores"].setdefault("values", {})["last_ranked"] = "2026-09-14"
+    a["eating"]["home_bias"]["values"]["date"] = "2026-09-14"
+    return d
+
+
+def _base_fixture() -> dict:
     d = copy.deepcopy(SAMPLE)
     d.pop("sample", None)
     a = d["analysis"] = copy.deepcopy(ANALYSIS)
@@ -500,237 +543,293 @@ def variant(name: str) -> dict:
     a["fantasy"]["quadrant"]["values"]["others"][0]["team_name"] = "Rival Team FC"
     a["fantasy"]["quadrant"]["values"]["others"][1]["manager"] = "Rival Manager"
     a["fantasy"]["quadrant"]["values"]["mine"][0]["opponent"] = "Rival Manager"
-    if name == "yahoo":
-        a["meta"]["sources_included"].append("yahoo")
-    if name == "yahoo platform":
-        yahoo = copy.deepcopy(a["fantasy"]["platforms"]["espn"])
-        yahoo["projection_accuracy"].update(status="not enough data yet", n=0, value=None)
-        a["fantasy"]["platforms"]["yahoo"] = yahoo
-    if name == "old file":
-        # An older lately.json: none of the analysis-first statistics, top_ten_churn still there.
-        for k in ("quadrant", "manager_score"):
-            del a["fantasy"][k]
-        for t in a["fantasy"]["teams"]:
-            del t["acquisition_split"], t["draft"]
-        for k in ("s_tier", "tier_model", "taste_drift", "community_gap_by_genre", "pace_vs_tier"):
-            del a["watching"][k]
-        for k in ("strength_index", "retention", "volume_lag", "consistency"):
-            del a["lifting"][k]
-        for k in ("entropy", "nostalgia", "enduring", "retention_new_artists"):
-            del a["listening"][k]
-        for k in ("landing", "rerank_drift", "safe_bet"):
-            del a["eating"][k]
-        del a["cross"]["time_budget"], a["meta"]
-        for k in (
-            "by_director",
-            "by_studio",
-            "by_lead",
-            "blockbuster",
-            "sequels",
-            "language",
-            "critics_vs_audience",
-            "crowd_agreement",
-        ):
-            del a["watching"][k]
-        del a["lifting"]["best_held_lift"]
-        del a["watching"]["taste_profile"]
-        for k in (
-            "artist_survival",
-            "artist_survival_all",
-            "album_listening",
-            "discovery_direction",
-        ):
-            del a["listening"][k]
-        a["eating"]["top_ten_churn"] = {
-            "status": "not enough data yet",
-            "n": 0,
-            "min_n": 4,
-            "as_of": a["as_of"],
-            "how": "Old.",
-        }
-    if name == "no censor days":
-        # A how line that doesn't state the censoring window: the pipeline's 60 days is used.
-        a["listening"]["artist_survival"]["how"] = (
-            "Kaplan–Meier curves of how long an artist stays in rotation, catalog against new."
-        )
-    if name == "not available":
-        a["listening"]["enduring"] = {
-            "status": "not available from source",
-            "n": 0,
-            "min_n": 20,
-            "as_of": a["as_of"],
-            "how": "x",
-            "missing": "Apple Music lifetime counts",
-        }
-    if name == "one clear":
-        for r in a["watching"]["taste_profile"]["values"]["rows"]:
-            r["clear"] = r["name"] == "Horror"
-    if name == "none clear":
-        for r in a["watching"]["taste_profile"]["values"]["rows"]:
-            r["clear"] = False
-    if name == "hr crosses":
-        a["listening"]["artist_survival"]["values"]["hr_a"] = {
-            "value": 1.08,
-            "interval": [0.8, 1.45],
-        }
-    if name == "hr below":
-        a["listening"]["artist_survival"]["values"]["hr_a"] = {
-            "value": 0.71,
-            "interval": [0.52, 0.96],
-        }
-    if name == "director pair":
-        rows = a["watching"]["by_director"]["values"]["rows"]
-        rows[0]["name"] = "Anthony Russo & Joe Russo"
-        rows[-1]["name"] = "Phil Lord & Christopher Miller"
-    if name == "films waiting":
-        # The film statistics present but waiting, the critics one absent; retention says when it
-        # starts.
-        for k in (
-            "by_director",
-            "by_studio",
-            "by_lead",
-            "blockbuster",
-            "sequels",
-            "language",
-            "crowd_agreement",
-        ):
-            a["watching"][k].update(status="not enough data yet", n=12)
-            a["watching"][k].pop("values", None)
-            a["watching"][k].pop("value", None)
-            a["watching"][k].pop("interval", None)
-        del a["watching"]["critics_vs_audience"]
-        a["listening"]["retention_new_artists"].update(status="not enough data yet", n=0)
-        a["listening"]["retention_new_artists"]["values"] = {
-            "first_unit": "one month whose 90 days are up"
-        }
-        a["listening"]["entropy"]["values"]["months"] = a["listening"]["entropy"]["values"][
-            "months"
-        ][:1]
-        a["listening"]["entropy"]["values"]["weeks"] = a["listening"]["entropy"]["values"]["weeks"][
-            :1
-        ]
-        a["listening"]["nostalgia"]["values"]["months"] = a["listening"]["nostalgia"]["values"][
-            "months"
-        ][:1]
-        a["listening"]["nostalgia"]["values"]["weeks"] = a["listening"]["nostalgia"]["values"][
-            "weeks"
-        ][:1]
-    if name == "waiting":
-        # The new statistics present but not yet computable.
-        for st in (
-            a["fantasy"]["quadrant"],
-            a["watching"]["taste_profile"],
-            a["lifting"]["strength_index"],
-            a["listening"]["artist_survival"],
-            a["eating"]["scores"],
-        ):
-            st.update(status="not enough data yet", n=2)
+    return d
+
+
+def _include_yahoo_source(d: dict) -> None:
+    d["analysis"]["meta"]["sources_included"].append("yahoo")
+
+
+def _add_yahoo_platform(d: dict) -> None:
+    platforms = d["analysis"]["fantasy"]["platforms"]
+    yahoo = copy.deepcopy(platforms["espn"])
+    yahoo["projection_accuracy"].update(status="not enough data yet", n=0, value=None)
+    platforms["yahoo"] = yahoo
+
+
+def _make_old_file(d: dict) -> None:
+    # An older lately.json: none of the analysis-first statistics, top_ten_churn still there.
+    a = d["analysis"]
+    for k in ("quadrant", "manager_score"):
+        del a["fantasy"][k]
+    for t in a["fantasy"]["teams"]:
+        del t["acquisition_split"], t["draft"]
+    for k in ("s_tier", "tier_model", "taste_drift", "community_gap_by_genre", "pace_vs_tier"):
+        del a["watching"][k]
+    for k in ("strength_index", "retention", "volume_lag", "consistency"):
+        del a["lifting"][k]
+    for k in ("entropy", "nostalgia", "enduring", "retention_new_artists"):
+        del a["listening"][k]
+    for k in ("landing", "rerank_drift", "safe_bet"):
+        del a["eating"][k]
+    del a["cross"]["time_budget"], a["meta"]
+    for k in (
+        "by_director",
+        "by_studio",
+        "by_lead",
+        "blockbuster",
+        "sequels",
+        "language",
+        "critics_vs_audience",
+        "crowd_agreement",
+    ):
+        del a["watching"][k]
+    del a["lifting"]["best_held_lift"]
+    del a["watching"]["taste_profile"]
+    for k in (
+        "artist_survival",
+        "artist_survival_all",
+        "album_listening",
+        "discovery_direction",
+    ):
+        del a["listening"][k]
+    a["eating"]["top_ten_churn"] = {
+        "status": "not enough data yet",
+        "n": 0,
+        "min_n": 4,
+        "as_of": a["as_of"],
+        "how": "Old.",
+    }
+
+
+def _drop_censor_days(d: dict) -> None:
+    # A how line that doesn't state the censoring window: the pipeline's 60 days is used.
+    d["analysis"]["listening"]["artist_survival"]["how"] = (
+        "Kaplan–Meier curves of how long an artist stays in rotation, catalog against new."
+    )
+
+
+def _make_enduring_unavailable(d: dict) -> None:
+    a = d["analysis"]
+    a["listening"]["enduring"] = {
+        "status": "not available from source",
+        "n": 0,
+        "min_n": 20,
+        "as_of": a["as_of"],
+        "how": "x",
+        "missing": "Apple Music lifetime counts",
+    }
+
+
+def _clear_only_horror(d: dict) -> None:
+    for r in d["analysis"]["watching"]["taste_profile"]["values"]["rows"]:
+        r["clear"] = r["name"] == "Horror"
+
+
+def _clear_no_genre(d: dict) -> None:
+    for r in d["analysis"]["watching"]["taste_profile"]["values"]["rows"]:
+        r["clear"] = False
+
+
+def _make_hazard_ratio_cross_one(d: dict) -> None:
+    d["analysis"]["listening"]["artist_survival"]["values"]["hr_a"] = {
+        "value": 1.08,
+        "interval": [0.8, 1.45],
+    }
+
+
+def _make_hazard_ratio_below_one(d: dict) -> None:
+    d["analysis"]["listening"]["artist_survival"]["values"]["hr_a"] = {
+        "value": 0.71,
+        "interval": [0.52, 0.96],
+    }
+
+
+def _pair_directors(d: dict) -> None:
+    rows = d["analysis"]["watching"]["by_director"]["values"]["rows"]
+    rows[0]["name"] = "Anthony Russo & Joe Russo"
+    rows[-1]["name"] = "Phil Lord & Christopher Miller"
+
+
+def _make_films_wait(d: dict) -> None:
+    # The film statistics present but waiting, the critics one absent; retention says when it
+    # starts.
+    a = d["analysis"]
+    for k in (
+        "by_director",
+        "by_studio",
+        "by_lead",
+        "blockbuster",
+        "sequels",
+        "language",
+        "crowd_agreement",
+    ):
+        a["watching"][k].update(status="not enough data yet", n=12)
+        a["watching"][k].pop("values", None)
+        a["watching"][k].pop("value", None)
+        a["watching"][k].pop("interval", None)
+    del a["watching"]["critics_vs_audience"]
+    a["listening"]["retention_new_artists"].update(status="not enough data yet", n=0)
+    a["listening"]["retention_new_artists"]["values"] = {
+        "first_unit": "one month whose 90 days are up"
+    }
+    for k in ("entropy", "nostalgia"):
+        values = a["listening"][k]["values"]
+        values["months"] = values["months"][:1]
+        values["weeks"] = values["weeks"][:1]
+
+
+def _make_new_statistics_wait(d: dict) -> None:
+    # The new statistics present but not yet computable.
+    a = d["analysis"]
+    for st in (
+        a["fantasy"]["quadrant"],
+        a["watching"]["taste_profile"],
+        a["lifting"]["strength_index"],
+        a["listening"]["artist_survival"],
+        a["eating"]["scores"],
+    ):
+        st.update(status="not enough data yet", n=2)
+        st.pop("values", None)
+        st.pop("value", None)
+        st.pop("interval", None)
+    components = a["fantasy"]["manager_score"]["components"]
+    components["moves"].update(status="not enough data yet", n=2)
+    components["moves"].pop("values")
+    components["lineup"].update(status="not enough data yet", n=0, min_n=2)
+    components["lineup"].pop("values")
+    a["fantasy"]["quadrant"]["values"] = {"first_unit": "three weeks of results across my leagues"}
+
+
+def _shrink_strength_index_sample(d: dict) -> None:
+    d["analysis"]["lifting"]["strength_index"].update(n=3, small_sample=True)
+
+
+def _make_small_sample_without_value(d: dict) -> None:
+    # A lift with two sessions, small_sample, no value or interval yet.
+    a = d["analysis"]
+    a["eating"]["contrast_effect"].pop("value")
+    a["eating"]["contrast_effect"].pop("interval", None)
+    rs = a["lifting"]["relative_strength"]["Incline press"]
+    rs.update(
+        status="ok",
+        n=2,
+        small_sample=True,
+        values={
+            "latest": 0.548,
+            "series": [
+                {"date": "2026-07-01", "ratio": 0.514},
+                {"date": "2026-07-14", "ratio": 0.548},
+            ],
+        },
+    )
+    rs.pop("value", None)
+    rs.pop("interval", None)
+
+
+def _drop_all_waiver_adds(d: dict) -> None:
+    for team in d["analysis"]["fantasy"]["teams"]:
+        del team["waiver_adds"]["values"]["all"]
+
+
+def _store_few_predictions(d: dict) -> None:
+    d["analysis"]["grading"]["predictions_stored"] = 19
+
+
+def _add_finished_tiered_show(d: dict) -> None:
+    d["analysis"]["watching"]["crowd_agreement"]["values"]["points"].append(
+        {"title": "[Show title]", "year": 2016, "tier": "A", "type": "show"}
+    )
+
+
+def _make_young_listening_archive(d: dict) -> None:
+    # Three days of listening: everything but the not-available statistic waits for data.
+    for k, st in d["analysis"]["listening"].items():
+        if isinstance(st, dict) and st.get("status") == "ok":
+            st.update(status="not enough data yet", n=3 if k == "heatmap" else 0)
             st.pop("values", None)
             st.pop("value", None)
-            st.pop("interval", None)
-        a["fantasy"]["manager_score"]["components"]["moves"].update(
-            status="not enough data yet", n=2
-        )
-        a["fantasy"]["manager_score"]["components"]["moves"].pop("values")
-        a["fantasy"]["manager_score"]["components"]["lineup"].update(
-            status="not enough data yet", n=0, min_n=2
-        )
-        a["fantasy"]["manager_score"]["components"]["lineup"].pop("values")
-        a["fantasy"]["quadrant"]["values"] = {
-            "first_unit": "three weeks of results across my leagues"
+
+
+def _log_no_hours(d: dict) -> None:
+    for wk in d["watching"]["weeks"]:
+        wk.update(films=0, shows=0, anime=0)
+
+
+def _log_nothing(d: dict) -> None:
+    _log_no_hours(d)
+    d["watching"]["recent"] = []
+    d["watching"]["currently_watching"] = []
+
+
+def _list_places(d: dict) -> None:
+    d["eating"]["recent"] = [
+        {"name": "Zeta Noodle", "city": "City 9", "score": 8.1},
+        {"name": "alpha Cafe", "city": "City 8", "score": 9.2},
+        {"name": "Mid Grill", "city": "City 7", "score": 7.0},
+    ]
+
+
+def _keep_two_genre_months(d: dict) -> None:
+    values = d["analysis"]["listening"]["genre_mix"]["values"]
+    values["months"] = values["months"][:2]
+
+
+def _favour_other_schedules(d: dict) -> None:
+    team = d["analysis"]["fantasy"]["teams"][0]
+    team["schedule_what_if"]["values"].update(better=3, same=1, worse=7)
+
+
+def _label_other_team(d: dict) -> None:
+    d["analysis"]["fantasy"]["quadrant"]["values"]["others"][0]["label"] = "Team C"
+
+
+def _crowd_s_tier(d: dict) -> None:
+    # Twenty more S-tier films, so the S row folds to fifteen chips and a "+N more" chip.
+    pts = d["analysis"]["watching"]["crowd_agreement"]["values"]["points"]
+    pts += [
+        {
+            "title": f"Extra film {i}",
+            "type": "film",
+            "year": 2000 + i,
+            "tier": "S",
+            "tier_score": 5,
+            "community": 8.0,
         }
-    if name == "panel small":
-        a["lifting"]["strength_index"].update(n=3, small_sample=True)
-    if name == "small no value":
-        # A lift with two sessions, small_sample, no value or interval yet.
-        a["eating"]["contrast_effect"].pop("value")
-        a["eating"]["contrast_effect"].pop("interval", None)
-        rs = a["lifting"]["relative_strength"]["Incline press"]
-        rs.update(
-            status="ok",
-            n=2,
-            small_sample=True,
-            values={
-                "latest": 0.548,
-                "series": [
-                    {"date": "2026-07-01", "ratio": 0.514},
-                    {"date": "2026-07-14", "ratio": 0.548},
-                ],
-            },
-        )
-        rs.pop("value", None)
-        rs.pop("interval", None)
-    if name == "no all list":
-        for team in a["fantasy"]["teams"]:
-            del team["waiver_adds"]["values"]["all"]
-    a["eating"]["scores"].setdefault("values", {})["last_ranked"] = "2026-09-14"
-    a["eating"]["home_bias"]["values"]["date"] = "2026-09-14"
-    if name == "few predictions":
-        a["grading"]["predictions_stored"] = 19
-    if name == "finished tiered":
-        a["watching"]["crowd_agreement"]["values"]["points"].append(
-            {"title": "[Show title]", "year": 2016, "tier": "A", "type": "show"}
-        )
-    if name == "young archive":
-        # Three days of listening: everything but the not-available statistic waits for data.
-        for k, st in a["listening"].items():
-            if isinstance(st, dict) and st.get("status") == "ok":
-                st.update(status="not enough data yet", n=3 if k == "heatmap" else 0)
-                st.pop("values", None)
-                st.pop("value", None)
-    if name in ("no hours", "nothing logged"):
-        for wk in d["watching"]["weeks"]:
-            wk.update(films=0, shows=0, anime=0)
-    if name == "nothing logged":
-        d["watching"]["recent"] = []
-        d["watching"]["currently_watching"] = []
-    if name == "places":
-        d["eating"]["recent"] = [
-            {"name": "Zeta Noodle", "city": "City 9", "score": 8.1},
-            {"name": "alpha Cafe", "city": "City 8", "score": 9.2},
-            {"name": "Mid Grill", "city": "City 7", "score": 7.0},
-        ]
-    if name == "two genre months":
-        a["listening"]["genre_mix"]["values"]["months"] = a["listening"]["genre_mix"]["values"][
-            "months"
-        ][:2]
-    if name == "better schedules":
-        a["fantasy"]["teams"][0]["schedule_what_if"]["values"].update(better=3, same=1, worse=7)
-    if name == "labelled others":
-        a["fantasy"]["quadrant"]["values"]["others"][0]["label"] = "Team C"
-    if name == "crowded tier":
-        # Twenty more S-tier films, so the S row folds to fifteen chips and a "+N more" chip.
-        pts = a["watching"]["crowd_agreement"]["values"]["points"]
-        pts += [
-            {
-                "title": f"Extra film {i}",
-                "type": "film",
-                "year": 2000 + i,
-                "tier": "S",
-                "tier_score": 5,
-                "community": 8.0,
-            }
-            for i in range(20)
-        ]
-    if name == "named leagues":
-        d["fantasy"]["teams"][3]["name"] = "Yahoo · 12-team"
-        d["fantasy"]["teams"][2]["name"] = "ESPN · 10-team, 2 flex"
-        d["fantasy"]["teams"][4]["name"] = "ESPN · 14-team guillotine"
-    if name == "no bids":
-        for add in a["fantasy"]["teams"][0]["waiver_adds"]["values"]["all"]:
-            add["spent"] = {"kind": "free agent", "amount": 0}
-    if name == "per week":
-        a["cross"]["time_budget"]["values"]["to"] = a["as_of"]
-    if name == "no splits":
-        del a["lifting"]["strength_index"]["values"]["splits"]
-    if name == "weigh-in gap":  # six weeks without a weigh-in in the middle of the series
-        for w in a["lifting"]["strength_index"]["values"]["weeks"][2:8]:
-            w["body_weight"] = None
-    if name == "kept includes zero":
-        for s in a["lifting"]["strength_kept"].values():
-            if s["status"] == "ok":
-                s["interval"] = [-0.4, s["interval"][1]]
-    return d
+        for i in range(20)
+    ]
+
+
+def _name_leagues(d: dict) -> None:
+    d["fantasy"]["teams"][3]["name"] = "Yahoo · 12-team"
+    d["fantasy"]["teams"][2]["name"] = "ESPN · 10-team, 2 flex"
+    d["fantasy"]["teams"][4]["name"] = "ESPN · 14-team guillotine"
+
+
+def _drop_bids(d: dict) -> None:
+    for add in d["analysis"]["fantasy"]["teams"][0]["waiver_adds"]["values"]["all"]:
+        add["spent"] = {"kind": "free agent", "amount": 0}
+
+
+def _end_time_budget_today(d: dict) -> None:
+    a = d["analysis"]
+    a["cross"]["time_budget"]["values"]["to"] = a["as_of"]
+
+
+def _drop_strength_splits(d: dict) -> None:
+    del d["analysis"]["lifting"]["strength_index"]["values"]["splits"]
+
+
+def _skip_weigh_ins(d: dict) -> None:
+    # Six weeks without a weigh-in in the middle of the series.
+    for w in d["analysis"]["lifting"]["strength_index"]["values"]["weeks"][2:8]:
+        w["body_weight"] = None
+
+
+def _widen_strength_kept_to_zero(d: dict) -> None:
+    for s in d["analysis"]["lifting"]["strength_kept"].values():
+        if s["status"] == "ok":
+            s["interval"] = [-0.4, s["interval"][1]]
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):

@@ -38,7 +38,6 @@ JUDGEMENT = {
     ("tests/test_lately_depth.py", "test_page_frame", "function-length"),
     ("tests/test_lately_depth.py", "test_deep_links_unchanged", "function-length"),
     ("tests/test_lately_depth.py", "test_stat_lines", "function-length"),
-    ("tests/test_lately_depth.py", "variant", "function-length"),
     ("tests/test_lately_depth.py", "test_not_enough_data", "function-length"),
     ("tests/test_lately_depth.py", "test_not_enough_data", "nesting"),
     ("tests/test_lately_depth.py", "test_small_sample", "function-length"),
