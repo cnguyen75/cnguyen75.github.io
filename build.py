@@ -185,6 +185,18 @@ MARKER_FIELDS = (
     "ALT",
     "OVERLAY",
 )
+# Cells in one row of the table-like blocks, as (fewest, most) when the last cell is optional.
+STEP_CELLS = 2  # N. title | text
+STAT_CELLS = (2, 3)  # value | label [| note]
+BUILT_WITH_CELLS = (2, 3)  # label | text [| https://link]
+LINK_CELLS = 2  # label | https://...
+PAPER_CELLS = (4, 5)  # arXiv id | authors | year | title [| note]
+CLIP_CELLS = (2, 3)  # file | label [| tags]
+GRID_COLUMN_CELLS = 3  # system | label | real or synthetic
+TABLE_MIN_ROWS = 2  # a header row and at least one row
+AUDIO_CLIPS = 2  # ::: audio: one real clip and one synthetic
+DEMO_FILES = 2  # ::: demo: a .json and a .js
+ATTRIBUTION_WHEN_PARTS = 3  # source | credit | https://link
 
 
 # The data register (content/lately/<feed>.md -> lately/<feed>/)
@@ -357,7 +369,7 @@ def parse_date(s: str, what: str, *, month_only: bool = True) -> tuple[str, str]
             f"{what} must be YYYY-MM-DD" + (" or YYYY-MM" if month_only else "") + f", not {s!r}"
         )
     y, mo = int(m.group(1)), int(m.group(2))
-    if not 1 <= mo <= 12:
+    if not 1 <= mo <= len(MONTHS):
         raise ContentError(f"{what}: no month {mo}")
     if m.group(3) is None:
         return s, f"{MONTHS[mo - 1]} {y}"
@@ -506,7 +518,7 @@ def read_data_page(path: Path, schema: dict) -> dict:
         # line shown only when that source is in analysis.meta.sources_included.
         parts = [x.strip() for x in meta["attribution_when"].split("|")]
         if (
-            len(parts) != 3
+            len(parts) != ATTRIBUTION_WHEN_PARTS
             or not all(parts)
             or not re.fullmatch(r"[a-z]+", parts[0])
             or not re.fullmatch(r"https://\S+", parts[2])
@@ -854,6 +866,16 @@ def words(s: str) -> int:
     return len(re.findall(r"[\w’'–-]+", re.sub(r"<[^>]+>", " ", s)))
 
 
+def has_cells(row: list[str], cells: tuple[int, int]) -> bool:
+    fewest, most = cells
+    return fewest <= len(row) <= most
+
+
+def cell_at(row: list[str], index: int) -> str:
+    """The row's cell at index, or "" when the row is shorter."""
+    return row[index] if index < len(row) else ""
+
+
 def stat_row(cells: list[tuple[str, str, str]]) -> str:
     """The stat tiles of a track page, (value, label, note) each, in the shared .stats component."""
     items = "".join(
@@ -1078,7 +1100,7 @@ class Page:
             items = ""
             for c in cells:
                 m = re.match(r"(\d+)\.\s+(.*)$", c[0])
-                need(m and len(c) == 2, "rows are 'N. title | text'")
+                need(m and len(c) == STEP_CELLS, "rows are 'N. title | text'")
                 items += (
                     f'<div class="tp-step"><div class="tp-step-no">step {m.group(1)}</div>'
                     f'<div class="tp-step-title">{inline(m.group(2))}</div><div '
@@ -1091,9 +1113,12 @@ class Page:
             )
 
         if kind == "STATS":
-            need(cells and all(2 <= len(c) <= 3 for c in cells), "rows are 'value | label | note'")
+            need(
+                cells and all(has_cells(c, STAT_CELLS) for c in cells),
+                "rows are 'value | label | note'",
+            )
             return (
-                stat_row([(c[0], c[1], c[2] if len(c) > 2 else "") for c in cells]),
+                stat_row([(c[0], c[1], cell_at(c, 2)) for c in cells]),
                 sum(words(" ".join(c)) for c in cells),
                 "text",
             )
@@ -1103,13 +1128,20 @@ class Page:
             # fixed and in BUILT_WITH_ROWS order (code, languages and frameworks, data, compute,
             # papers, attribution, made with), each at most once; rows not given are left out.
             need(
-                cells and all(2 <= len(c) <= 3 and c[0] in BUILT_WITH_ROWS and c[1] for c in cells),
+                cells
+                and all(
+                    has_cells(c, BUILT_WITH_CELLS) and c[0] in BUILT_WITH_ROWS and c[1]
+                    for c in cells
+                ),
                 "rows are 'label | text [| https://link]' with a label among "
                 + ", ".join(BUILT_WITH_ROWS),
             )
             need(len({c[0] for c in cells}) == len(cells), "has a label twice")
             need(
-                all(len(c) < 3 or re.fullmatch(r"https://\S+", c[2]) for c in cells),
+                all(
+                    len(c) < max(BUILT_WITH_CELLS) or re.fullmatch(r"https://\S+", c[2])
+                    for c in cells
+                ),
                 "a link is https://",
             )
             order = {row: i for i, row in enumerate(BUILT_WITH_ROWS)}
@@ -1117,7 +1149,7 @@ class Page:
             for c in sorted(cells, key=lambda c: order[c[0]]):
                 text = (
                     f'<a href="{esc(c[2])}"{new_tab(c[2])}>{inline_text(c[1])}</a>'
-                    if len(c) > 2
+                    if len(c) == max(BUILT_WITH_CELLS)
                     else inline(c[1])
                 )
                 items += (
@@ -1134,7 +1166,10 @@ class Page:
             # A short list of labelled links, e.g. under the credits: 'label | https://...' per row.
             need(
                 cells
-                and all(len(c) == 2 and c[0] and re.fullmatch(r"https://\S+", c[1]) for c in cells),
+                and all(
+                    len(c) == LINK_CELLS and c[0] and re.fullmatch(r"https://\S+", c[1])
+                    for c in cells
+                ),
                 "rows are 'label | https://...'",
             )
             items = "".join(
@@ -1150,7 +1185,7 @@ class Page:
             need(
                 cells
                 and all(
-                    4 <= len(c) <= 5
+                    has_cells(c, PAPER_CELLS)
                     and re.fullmatch(r"\d{4}\.\d{4,5}", c[0])
                     and c[1]
                     and re.fullmatch(r"\d{4}", c[2])
@@ -1163,9 +1198,7 @@ class Page:
             for c in cells:
                 url = f"https://arxiv.org/abs/{c[0]}"
                 note = (
-                    f' <span class="tp-paper-note">{inline(c[4])}</span>'
-                    if len(c) > 4 and c[4]
-                    else ""
+                    f' <span class="tp-paper-note">{inline(c[4])}</span>' if cell_at(c, 4) else ""
                 )
                 items += (
                     f"<li>{inline(c[1])} ({esc(c[2])}). <cite>{inline(c[3])}</cite>. "
@@ -1179,7 +1212,7 @@ class Page:
 
         if kind == "TABLE":
             need(
-                len(cells) >= 2 and len({len(c) for c in cells}) == 1,
+                len(cells) >= TABLE_MIN_ROWS and len({len(c) for c in cells}) == 1,
                 "needs a header row and rows with the same number of cells",
             )
             head_html = "".join(f'<th scope="col">{inline(c)}</th>' for c in cells[0])
@@ -1300,12 +1333,15 @@ class Page:
             )
 
         if kind == "AUDIO-PAIR":
-            need(cells and all(2 <= len(c) <= 3 for c in cells), "rows are 'file | label | tags'")
+            need(
+                cells and all(has_cells(c, CLIP_CELLS) for c in cells),
+                "rows are 'file | label | tags'",
+            )
             manifest = self.audio_manifest(cells[0][0])
             clips = ""
             for c in cells:
                 f, label = self.asset(c[0]), c[1]
-                tags = [t.strip() for t in c[2].split(",")] if len(c) > 2 and c[2] else []
+                tags = [t.strip() for t in cell_at(c, 2).split(",")] if cell_at(c, 2) else []
                 bad = set(tags) - {"synthetic", "failed to stop"}
                 need(not bad, f"unknown tag {', '.join(bad)}")
                 if manifest is not None:
@@ -1379,7 +1415,7 @@ class Page:
             for line in cols_path.read_text(encoding="utf-8").splitlines()
             if line.strip()
         ]
-        if not all(len(c) == 3 and c[2] in ("real", "synthetic") for c in cols):
+        if not all(len(c) == GRID_COLUMN_CELLS and c[2] in ("real", "synthetic") for c in cols):
             raise ContentError(
                 f"{name}: grid-columns.txt lines are 'system | label | real or synthetic'"
             )
@@ -1484,7 +1520,7 @@ class Page:
 
         if name == "stats":
             return (
-                stat_row([(c[1], c[0], c[2] if len(c) > 2 else "") for c in cells]),
+                stat_row([(c[1], c[0], cell_at(c, 2)) for c in cells]),
                 sum(words(" ".join(c)) for c in cells),
                 "text",
             )
@@ -1498,7 +1534,7 @@ class Page:
                     value = float(c[1])
                 except (IndexError, ValueError) as e:
                     raise ContentError(f"::: bars row {c!r} needs label | number") from e
-                is_negative = value < 0 or (len(c) > 2 and c[2] == "orange")
+                is_negative = value < 0 or cell_at(c, 2) == "orange"
                 bars.append((c, value, is_negative))
             vals = [value for _, value, _ in bars]
             low = min(vals + [0])
@@ -1538,7 +1574,7 @@ class Page:
             )
 
         if name == "audio":
-            if len(cells) != 2 or not cap:
+            if len(cells) != AUDIO_CLIPS or not cap:
                 raise ContentError(
                     "::: audio needs exactly two clips (real, synthetic) and a caption:"
                 )
@@ -1562,7 +1598,11 @@ class Page:
 
         if name == "demo":
             files = args.split()
-            if len(files) != 2 or not files[0].endswith(".json") or not files[1].endswith(".js"):
+            if (
+                len(files) != DEMO_FILES
+                or not files[0].endswith(".json")
+                or not files[1].endswith(".js")
+            ):
                 raise ContentError("::: demo needs a .json and a .js file")
             data, script = self.asset(files[0]), self.asset(files[1])
             self.scripts.append(script)
@@ -1794,7 +1834,7 @@ def live_value(data: dict, field: str, kind: str) -> str | None:
             return f"{sum(1 for x in every if x.get('match') is True):,} of {len(every):,}"
         return f", {unchecked:,} not yet checked" if unchecked else ""
     d = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", str(data.get(field) or ""))
-    if not (d and 1 <= int(d.group(2)) <= 12):
+    if not (d and 1 <= int(d.group(2)) <= len(MONTHS_LONG)):
         return None
     text = f"{int(d.group(3))} {MONTHS_LONG[int(d.group(2)) - 1]} {int(d.group(1))}"
     return f"as of {text}, " if kind == "asof" else f"as of {text}" if kind == "asofnote" else text
