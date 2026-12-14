@@ -1804,7 +1804,7 @@ def live_value(data: dict, field: str, kind: str) -> str | None:
 def live_data(path: Path, what: str) -> dict | None:
     """The results file as a dict, or None with a warning."""
     if not path.is_file():
-        print(f"warning: {what} is missing; its live text is left out", file=sys.stderr)
+        sys.stderr.write(f"warning: {what} is missing; its live text is left out\n")
         return None
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -1812,7 +1812,7 @@ def live_data(path: Path, what: str) -> dict | None:
             raise ValueError("not an object")
         return data
     except ValueError as e:
-        print(f"warning: {what} is unreadable ({e}); its live text is left out", file=sys.stderr)
+        sys.stderr.write(f"warning: {what} is unreadable ({e}); its live text is left out\n")
         return None
 
 
@@ -1852,11 +1852,10 @@ def fill_live(index_html: str, content: Path | None = None) -> str:
         if data is not None:
             text, missing = fill_template(template, data)
             if missing:
-                print(
+                sys.stderr.write(
                     f"warning: {src} has no {', '.join(missing)}; "
                     + ("the sentence" if text is None else "that clause")
-                    + " is left out",
-                    file=sys.stderr,
+                    + " is left out\n"
                 )
             text = text or ""
         return (
@@ -1879,11 +1878,10 @@ def fill_live_lines(body: str, path: Path, name: str) -> str:
             continue
         text, missing = (None, []) if data is None else fill_template(line, data)
         if missing:
-            print(
+            sys.stderr.write(
                 f"warning: {name}: {path.name} has no {', '.join(missing)}; "
                 + ("a line" if text is None else "that text")
-                + " is left out",
-                file=sys.stderr,
+                + " is left out\n"
             )
         if text is not None:
             out.append(text)
@@ -1909,10 +1907,9 @@ def check_live_data() -> None:
         ):
             raise ValueError("not schema_version 1 with a sources object")
     except ValueError as e:
-        print(
+        sys.stderr.write(
             f"warning: {LIVE_DATA} is unreadable ({e}); the Lately section and pages will show "
-            f"'Lately is being updated.'",
-            file=sys.stderr,
+            f"'Lately is being updated.'\n"
         )
         return
     found = private_shapes(d)
@@ -2629,7 +2626,8 @@ def main() -> None:
         + [f"{SITE}tracks/{m['slug']}/" for m in ready]
     )
     (ROOT / "sitemap.xml").write_text(
-        '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         + "".join(f"<url><loc>{u}</loc></url>\n" for u in urls)
         + "</urlset>\n",
         encoding="utf-8",
@@ -2663,15 +2661,24 @@ def main() -> None:
             link_rows(new_index, {m["track"]: m["slug"] for m in building}), encoding="utf-8"
         )
 
-    print(f"built {len(data_pages)} lately page(s): " + ", ".join(m["feed"] for m in data_pages))
+    sys.stdout.write(
+        f"built {len(data_pages)} lately page(s): "
+        + ", ".join(m["feed"] for m in data_pages)
+        + "\n"
+    )
     drafts = [m for m in metas if not m["ready"]]
-    print(f"built {len(ready)} page(s): " + ", ".join(f"{m['track']} {m['slug']}" for m in ready))
+    sys.stdout.write(
+        f"built {len(ready)} page(s): "
+        + ", ".join(f"{m['track']} {m['slug']}" for m in ready)
+        + "\n"
+    )
     if args.drafts:
-        print(
-            f"preview with {len(drafts)} draft(s) in {PREVIEW_DIR}/: python3 -m http.server -d {PREVIEW_DIR} 8765 --bind 127.0.0.1"
+        sys.stdout.write(
+            f"preview with {len(drafts)} draft(s) in {PREVIEW_DIR}/: "
+            f"python3 -m http.server -d {PREVIEW_DIR} 8765 --bind 127.0.0.1\n"
         )
     elif drafts:
-        print(f"skipped {len(drafts)} draft(s); run with --drafts to preview them")
+        sys.stdout.write(f"skipped {len(drafts)} draft(s); run with --drafts to preview them\n")
 
 
 if __name__ == "__main__":

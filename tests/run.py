@@ -138,7 +138,7 @@ def main() -> None:
             raise
         finally:
             sys.stdout, sys.stderr = sys.__stdout__, sys.__stderr__
-            print(f"log: {log_path}")
+            sys.stdout.write(f"log: {log_path}\n")
     sys.exit(0 if ok else 1)
 
 
