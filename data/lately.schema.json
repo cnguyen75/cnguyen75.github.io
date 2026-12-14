@@ -82,7 +82,7 @@
         "label": {
           "type": "string",
           "minLength": 1,
-          "description": "Display name, e.g. 'last.fm'."
+          "description": "Display name, e.g. 'listenbrainz'."
         },
         "status": {
           "enum": [
@@ -1250,7 +1250,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "The source names present in this file (sleeper, espn, yahoo, simkl, lastfm, beli, hevy); the site renders an absent source cleanly."
+              "description": "The source names present in this file (sleeper, espn, yahoo, simkl, listenbrainz, beli, hevy); the site renders an absent source cleanly."
             },
             "attributions": {
               "type": "array",

@@ -35,8 +35,8 @@
       "updated_at": "2026-10-12T03:11:00-07:00",
       "last_ok_at": "2026-10-12T03:11:00-07:00"
     },
-    "lastfm": {
-      "label": "last.fm",
+    "listenbrainz": {
+      "label": "listenbrainz",
       "status": "ok",
       "message": null,
       "schedule": "nightly",
@@ -435,7 +435,7 @@
     }
   },
   "listening": {
-    "source": "lastfm",
+    "source": "listenbrainz",
     "top_artists": [
       {
         "name": "Kendrick Lamar",

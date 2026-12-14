@@ -321,7 +321,8 @@ class Register(unittest.TestCase):
                 re.findall(r'<a class="tp-seg" href="#([a-z0-9-]+)"', doc), ids + ["built-with"]
             )  # the reading bar lists the kept cards, then built with
 
-    # Watching, listening, eating and lifting must credit Simkl, Last.fm, Beli and Hevy, by link.
+    # Watching, listening, eating and lifting must credit Simkl, ListenBrainz, Beli and Hevy,
+    # by link.
     def test_required_attribution(self) -> None:
         for feed, name in build.DATA_ATTRIBUTION.items():
             with self.subTest(feed=feed):
@@ -968,7 +969,7 @@ class Drawing(unittest.TestCase):
         want = {
             "fantasy": "Sleeper and ESPN accounts",
             "watching": "Simkl account",
-            "listening": "Last.fm account",
+            "listening": "Apple Music plays, logged through ListenBrainz",
             "eating": "Beli account",
             "lifting": "Hevy account",
         }
@@ -1232,7 +1233,7 @@ class Drawing(unittest.TestCase):
                 self.assertEqual(
                     [l for l, h in rows if not h],
                     ["data"]
-                    + (["attribution"] if feed == "watching" else [])
+                    + (["attribution"] if feed in ("watching", "listening") else [])
                     + ["made with", "as of"],
                     feed,
                 )
@@ -1546,7 +1547,7 @@ class Drawing(unittest.TestCase):
         self.assertEqual(li["headline"][1][1], "1.62×")
         # The censoring window comes from the how line (60 days in the fixture, as the pipeline
         # writes it);
-        # the source line names the library export beside Last.fm.
+        # the source line names the library export beside ListenBrainz.
         self.assertEqual(li["headline"][0][2], "from first play to 60 days without one")
         self.assertEqual(
             next(
@@ -2123,7 +2124,7 @@ class Drawing(unittest.TestCase):
             "listening.artist_survival_all",
         )
         # The survival card's own source line, in mono: the Apple Music library export, not the
-        # page's Last.fm credit.
+        # page's ListenBrainz credit.
         surv = next(s for s in l["sections"] if s["id"] == "artist-survival")
         self.assertEqual(surv["source"], "apple music library")
         self.assertEqual(surv["sourceFont"], surv["slots"][0]["howFont"])

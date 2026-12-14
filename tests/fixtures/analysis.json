@@ -3309,7 +3309,7 @@
     "n": 9,
     "min_n": 1,
     "as_of": "2026-10-13",
-    "how": "Each month's plays (months with at least 50) by the artist's top Last.fm tag, the 8 largest named, the rest as other; artists not yet looked up are untagged.",
+    "how": "Each month's plays (months with at least 50) by the artist's top genre from Last.fm or MusicBrainz, the 8 largest named, the rest as other; artists not yet looked up are untagged.",
     "values": {
      "months": [
       {
@@ -9764,7 +9764,7 @@
     "sleeper",
     "espn",
     "simkl",
-    "lastfm",
+    "listenbrainz",
     "beli",
     "hevy"
    ],

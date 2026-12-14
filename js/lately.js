@@ -2930,7 +2930,7 @@
               };
         var concLast = okStat(conc) ? list(conc.values.months).filter(isObj).slice(-1)[0] : null;
         var top5 = concLast && isNum(concLast.top_five_share) ? concLast.top_five_share : null;
-        var plays = { label: 'Plays, ' + b.win, value: String(b.plays), note: 'from Last.fm' };
+        var plays = { label: 'Plays, ' + b.win, value: String(b.plays), note: 'from ListenBrainz' };
         var sentences, chart, nums;
         var v = okStat(sv) ? sv.values : null;
         var curves = v

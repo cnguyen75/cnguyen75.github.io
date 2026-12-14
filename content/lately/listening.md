@@ -3,7 +3,9 @@ register: data
 feed: listening
 title: Listening, in depth
 one_line: What I play, and how long an artist stays in rotation.
-source: Last.fm | https://www.last.fm
+source: ListenBrainz | https://listenbrainz.org
+numbers_from: Apple Music plays, logged through ListenBrainz
+attribution_when: listenbrainz | Artist genres and release years from MusicBrainz, genres under CC BY-NC-SA | https://musicbrainz.org/doc/About/Data_License
 ---
 
 # What's happening

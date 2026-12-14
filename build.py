@@ -211,7 +211,7 @@ FEED_BLOCKS = (
 # Each page credits its source by name and link; these four require it.
 DATA_ATTRIBUTION = {
     "watching": "Simkl",
-    "listening": "Last.fm",
+    "listening": "ListenBrainz",
     "eating": "Beli",
     "lifting": "Hevy",
 }
@@ -583,8 +583,8 @@ def read_data_page(path: Path, schema: dict) -> dict:
                 continue
             if kind == "SOURCE":
                 # Where this section's data comes from when it isn't the page's credit (the survival
-                # cards read the Apple Music library export, not Last.fm): one mono line under the
-                # title.
+                # cards read the Apple Music library export, not ListenBrainz): one mono line under
+                # the title.
                 if sec["source"] is not None:
                     raise ContentError(
                         f"{path.name}: under '## {sec['title']}' only one SOURCE: line is allowed"
@@ -2171,10 +2171,10 @@ def render(
         # The one-line description, whose numbers these are, then the headline row and the
         # notes the script shows when the data is missing.
         apps = " and ".join(esc(n) for n, _ in meta["sources"])
-        own = (
-            f"These are my own numbers, from my {apps} "
-            f"{'accounts' if len(meta['sources']) > 1 else 'account'}."
+        numbers_from = esc(meta.get("numbers_from") or "") or (
+            f"{apps} {'accounts' if len(meta['sources']) > 1 else 'account'}"
         )
+        own = f"These are my own numbers, from my {numbers_from}."
         lede = (
             f'<p class="tp-lede">{inline(meta["one_line"])}</p>\n' if meta.get("one_line") else ""
         ) + f'<p class="ld-own">{own}</p>\n'
