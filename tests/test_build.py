@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import json
 from pathlib import Path
 import re
@@ -339,38 +340,9 @@ class Progress(unittest.TestCase):
     def test_main_page_parts(self) -> None:
         index = (build.ROOT / "index.html").read_text(encoding="utf-8")
         tracks = build.read_tracklist(index)
-        research = {n: t for n, t, _, side in tracks if side == "research"}
-        self.assertEqual(list(research), ["09", "10", "11", "12", "13", "14"])
-        self.assertEqual(research["10"], "Train it in a quarter of the memory")
-        self.assertEqual(research["11"], "Does the guarantee survive more options?")
-        self.assertEqual(research["12"], "Sleep validation study")
-        projects = {n: t for n, t, _, side in tracks if side == "projects"}
-        self.assertEqual(list(projects), ["15", "16", "17", "18", "19", "20", "21"])
-        self.assertEqual(projects["17"], "Why did they take that shot?")
-        self.assertEqual(projects["18"], "A foot of space is worth eight seconds")
-        self.assertEqual(projects["21"], "LLM 20 Questions")
+        self._assert_research_and_project_titles(tracks)
         self.assertEqual(index.count("side c. projects"), 1)
-        # Each pair is two plain rows, no panel or series header, the part labels linking each
-        # other.
-        for first, second in (("10", "11"), ("17", "18")):
-            self.assertRegex(
-                index,
-                rf'<span class="track-no">{first}</span>\s*<div class="track-body"><h3 '
-                rf'class="track-title">[^<]+</h3>'
-                rf'<span class="track-when">[^<]+</span><span class="track-part">part one of two · '
-                rf'<(?:a class="track-part-link" href|span class="track-part-link" data-href)='
-                rf'"#track-{second}">continues in {second} →</(?:a|span)></span>',
-            )
-            self.assertRegex(
-                index,
-                rf'<(?:div|a) class="track track--wrap"[^>]*id="track-{second}">\s*<span '
-                rf'class="track-no">{second}</span>\s*<div class="track-body"><h3 '
-                rf'class="track-title">[^<]+</h3>'
-                rf'<span class="track-when">[^<]+</span><span class="track-part">part two of two · '
-                rf'<(?:a class="track-part-link" href|span class="track-part-link" data-href)='
-                rf'"#track-{first}">← follows {first}</(?:a|span)></span>',
-            )
-        self.assertNotIn("series", index)
+        self._assert_part_pairs_link_each_other(index)
         # Every side B and C row shows its months (when: in the content file) under the title; side
         # A and the lately cards carry none.
         whens = dict(
@@ -396,6 +368,41 @@ class Progress(unittest.TestCase):
         self.assertEqual(
             len(re.findall(r'<span class="track-part">part (?:one|two) of two · ', index)), 4
         )  # no dates in the part labels
+
+    def _assert_research_and_project_titles(self, tracks: list) -> None:
+        research = {n: t for n, t, _, side in tracks if side == "research"}
+        self.assertEqual(list(research), ["09", "10", "11", "12", "13", "14"])
+        self.assertEqual(research["10"], "Train it in a quarter of the memory")
+        self.assertEqual(research["11"], "Does the guarantee survive more options?")
+        self.assertEqual(research["12"], "Sleep validation study")
+        projects = {n: t for n, t, _, side in tracks if side == "projects"}
+        self.assertEqual(list(projects), ["15", "16", "17", "18", "19", "20", "21"])
+        self.assertEqual(projects["17"], "Why did they take that shot?")
+        self.assertEqual(projects["18"], "A foot of space is worth eight seconds")
+        self.assertEqual(projects["21"], "LLM 20 Questions")
+
+    def _assert_part_pairs_link_each_other(self, index: str) -> None:
+        # Each pair is two plain rows, no panel or series header, the part labels linking each
+        # other.
+        for first, second in (("10", "11"), ("17", "18")):
+            self.assertRegex(
+                index,
+                rf'<span class="track-no">{first}</span>\s*<div class="track-body"><h3 '
+                rf'class="track-title">[^<]+</h3>'
+                rf'<span class="track-when">[^<]+</span><span class="track-part">part one of two · '
+                rf'<(?:a class="track-part-link" href|span class="track-part-link" data-href)='
+                rf'"#track-{second}">continues in {second} →</(?:a|span)></span>',
+            )
+            self.assertRegex(
+                index,
+                rf'<(?:div|a) class="track track--wrap"[^>]*id="track-{second}">\s*<span '
+                rf'class="track-no">{second}</span>\s*<div class="track-body"><h3 '
+                rf'class="track-title">[^<]+</h3>'
+                rf'<span class="track-when">[^<]+</span><span class="track-part">part two of two · '
+                rf'<(?:a class="track-part-link" href|span class="track-part-link" data-href)='
+                rf'"#track-{first}">← follows {first}</(?:a|span)></span>',
+            )
+        self.assertNotIn("series", index)
 
     # Side A (work) is three employers, newest first, each under a side-intro line "Title,
     # Employer, dates": Athena's six rows 01 to 06, Zeta Global 07 and NationBuilder 08, every
@@ -438,6 +445,10 @@ class Progress(unittest.TestCase):
         self.assertNotIn("previously", index)
         for cls in ("track-ext", "track-meta", "track-part", "track-when", "track--dated"):
             self.assertNotIn(cls, section)
+        self._assert_work_row_markup(section, work)
+        self._assert_work_rows_have_no_pages(work)
+
+    def _assert_work_row_markup(self, section: str, work: list) -> None:
         for n, _ in work:
             self.assertRegex(
                 section,
@@ -453,6 +464,8 @@ class Progress(unittest.TestCase):
             self.assertNotIn("track-points", row, n)
             desc = re.search(r'<span class="track-desc">([^<]+)</span>', row).group(1)
             self.assertGreaterEqual(len(re.findall(r"[.!?](\s|$)", desc)), 2, n)
+
+    def _assert_work_rows_have_no_pages(self, work: list) -> None:
         for f in (build.ROOT / "content").glob("*/*.md"):  # side A has no pages or drafts
             self.assertNotRegex(f.read_text(encoding="utf-8").split("\n---\n")[0], r"\nside: a\b")
         for n, _ in work:  # /01 to /08 redirect to the row
@@ -510,6 +523,13 @@ class Progress(unittest.TestCase):
             "clock_start": {"first_fill": "2026-09-04", "equity_base_snapshot": "2026-09-03"},
             "decisions": decisions,
         }
+        self._assert_clock_start_drops_earlier_decisions(fill, full)
+        self._assert_one_unmatched_decision(fill, full, decisions)
+        self._assert_unchecked_counts_and_dates(fill, full, decisions)
+        self._assert_no_data_fills_nothing(fill, row, content, template)
+        self._assert_main_page_live_row()
+
+    def _assert_clock_start_drops_earlier_decisions(self, fill: Callable, full: dict) -> None:
         self.assertEqual(
             fill(full),
             "twin: all 3 decisions since its clock started match, as of 12 October 2026, and it "
@@ -525,6 +545,8 @@ class Progress(unittest.TestCase):
             "twin: all 4 decisions since its clock started match, as of 12 October 2026, and it "
             "failed.",
         )
+
+    def _assert_one_unmatched_decision(self, fill: Callable, full: dict, decisions: list) -> None:
         one_null = dict(full, decisions=decisions[:4] + [{"date": "2026-10-12", "match": None}])
         self.assertEqual(
             fill(one_null),
@@ -537,6 +559,10 @@ class Progress(unittest.TestCase):
             "twin: 2 of 3 decisions since its clock started match, as of 12 October 2026, and it "
             "failed.",
         )
+
+    def _assert_unchecked_counts_and_dates(
+        self, fill: Callable, full: dict, decisions: list
+    ) -> None:
         both = dict(
             full,
             decisions=decisions[:4]
@@ -571,12 +597,18 @@ class Progress(unittest.TestCase):
             fill(dict(full, as_of="12 Oct 2026")),
             "twin: all 3 decisions since its clock started match, and it failed.",
         )
+
+    def _assert_no_data_fills_nothing(
+        self, fill: Callable, row: str, content: Path, template: str
+    ) -> None:
         self.assertEqual(fill({"as_of": "2026-10-12"}), "")  # no decisions: no sentence
         shutil.rmtree(content)
         self.assertIn(">" + "</span>", build.fill_live(row, content))  # no file: nothing
         self.assertIn(
             f'data-template="{template}"', build.fill_live(row, content)
         )  # the template stays
+
+    def _assert_main_page_live_row(self) -> None:
         index = (build.ROOT / "index.html").read_text(encoding="utf-8")
         self.assertRegex(
             index,
@@ -769,7 +801,7 @@ class Progress(unittest.TestCase):
             "PAPERS:\n1706.03762 | A. Author and B. Other | 2017 | A Title\n2110.02861 | C. "
             "Third | 2021 | Another | block size 256 here"
         )
-        lst = (
+        papers_list = (
             r'<ul class="tp-papers-list">'
             r'<li>A\. Author and B\. Other \(2017\)\. <cite>A Title</cite>\. <a href="https://arxiv\.org/abs/1706\.03762" target="_blank" rel="noopener">arXiv:1706\.03762</a>\.</li>'
             r'<li>C\. Third \(2021\)\. <cite>Another</cite>\. <a href="https://arxiv\.org/abs/2110\.02861" target="_blank" rel="noopener">arXiv:2110\.02861</a>\. <span class="tp-paper-note">block size 256 here</span></li></ul>'
@@ -785,7 +817,7 @@ class Progress(unittest.TestCase):
             doc,
             r'<dd>Python</dd></div><div class="tp-built-row '
             r'tp-built-row--papers"><dt>papers</dt><dd>'
-            + lst
+            + papers_list
             + r'</dd></div><div class="tp-built-row tp-built-row--attribution">',
         )
         self.assertEqual(doc.count("tp-built"), doc.count("tp-built-row") + 1)  # one grid
@@ -797,14 +829,19 @@ class Progress(unittest.TestCase):
         )
         self.assertRegex(
             doc,
-            r"<dt>papers</dt><dd>" + lst + r"<p>Skinner \(2011\) for the form</p></dd></div></dl>",
+            r"<dt>papers</dt><dd>"
+            + papers_list
+            + r"<p>Skinner \(2011\) for the form</p></dd></div></dl>",
         )
+        self._assert_papers_outside_built_with(papers, papers_list)
+
+    def _assert_papers_outside_built_with(self, papers: str, papers_list: str) -> None:
         # Without a BUILT-WITH: block the list is a grid of its own; outside built with it stops the
         # build.
         self.assertRegex(
             self.render(sections={"built with": papers}),
             r'<dl data-secs="[\d.]+" class="tp-built"><div class="tp-built-row '
-            r'tp-built-row--papers"><dt>papers</dt><dd>' + lst,
+            r'tp-built-row--papers"><dt>papers</dt><dd>' + papers_list,
         )
         with self.assertRaisesRegex(build.ContentError, "belongs in the built with section"):
             self.render(sections={"results": "Found.\n\n" + papers})
@@ -843,6 +880,11 @@ class Progress(unittest.TestCase):
         self.assertNotIn("→", linked)
         self.assertEqual(build.link_rows(linked, {"04": "demo-page"}), linked)
         self.assertEqual(build.link_rows(linked, {}), index)
+        self._assert_external_link_waits_while_linked(index)
+        self._assert_part_link_is_text_while_linked(index)
+        self._assert_row_id_survives_linking(index)
+
+    def _assert_external_link_waits_while_linked(self, index: str) -> None:
         # A row's secondary external link shows while it has no page, waits in data
         # attributes while the row is linked, and comes back unchanged.
         ext = '<span class="track-ext"><a href="https://github.com/x/y" target="_blank" rel="noopener">github →</a></span>'
@@ -865,6 +907,8 @@ class Progress(unittest.TestCase):
                 ),
                 {"05": "x"},
             )
+
+    def _assert_part_link_is_text_while_linked(self, index: str) -> None:
         # A two-part row's part link is text (with its target) while the row is linked, a link again
         # when it isn't.
         with_part = index.replace(
@@ -881,6 +925,8 @@ class Progress(unittest.TestCase):
         )
         self.assertEqual(linked.count("<a "), 1)
         self.assertEqual(build.link_rows(linked, {}), with_part)
+
+    def _assert_row_id_survives_linking(self, index: str) -> None:
         # A row's own anchor (id) is the one attribute allowed beside the class; it stays through
         # both passes.
         with_id = index.replace(
@@ -1038,76 +1084,13 @@ class Preview(unittest.TestCase):
     def test_drafts_preview(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             site = Path(tmp) / "site"
-
-            def ignore(d: str, names: list[str]) -> list[str]:
-                skip = {".git", "node_modules", "_site", "_site-drafts", ".DS_Store", ".ruff_cache"}
-                skip |= (
-                    {"tracks"}
-                    if Path(d) == build.ROOT
-                    else {"drafts"}
-                    if Path(d) == build.ROOT / "content"
-                    else set()
-                )
-                return [n for n in names if n in skip]
-
-            shutil.copytree(build.ROOT, site, ignore=ignore)
-            (site / "tracks").mkdir()
-            drafts = site / "content" / "drafts"
-            drafts.mkdir(parents=True, exist_ok=True)
-            num = build.read_tracklist((site / "index.html").read_text(encoding="utf-8"))[0][0]
-            (drafts / "x-demo-page.md").write_text(
-                page_text(front={"track": num}), encoding="utf-8"
-            )
+            self._copy_site_with_draft(site)
             index_before = (site / "index.html").read_text(encoding="utf-8")
+            self._assert_lately_data_missing_or_unreadable(site)
 
-            def run(*args: str) -> None:
-                r = subprocess.run(
-                    [sys.executable, str(site / "build.py"), *args],
-                    capture_output=True,
-                    text=True,
-                    timeout=120,
-                )
-                self.assertEqual(r.returncode, 0, r.stderr)
-
-            # The build fails without data/lately.json and only warns when the file is unreadable.
-            live = site / build.LIVE_DATA
-            live.unlink()
-            r = subprocess.run(
-                [sys.executable, str(site / "build.py")],
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
-            self.assertNotEqual(r.returncode, 0)
-            self.assertIn("data/lately.json is missing", r.stderr)
-            live.write_text("not json", encoding="utf-8")
-            r = subprocess.run(
-                [sys.executable, str(site / "build.py")],
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("warning: data/lately.json is unreadable", r.stderr)
-            live.write_text(json.dumps({"schema_version": 1, "sources": {}}), encoding="utf-8")
-
-            run("--drafts")
+            self._run_site_build(site, "--drafts")
             prev = site / build.PREVIEW_DIR
-            self.assertFalse((prev / "data" / "lately.sample.json").exists())
-            self.assertTrue((prev / "tracks" / "demo-page" / "index.html").is_file())
-            self.assertIn(
-                'href="tracks/demo-page/" data-page="demo-page"',
-                (prev / "index.html").read_text(encoding="utf-8"),
-            )
-            for part in (
-                "lately/watching/index.html",
-                "css/site.css",
-                "js/lately.js",
-                "sitemap.xml",
-            ):
-                self.assertTrue((prev / part).is_file(), part)
-            for part in ("content", "tests", "tools", "build.py", "README.md"):
-                self.assertFalse((prev / part).exists(), part)
+            self._assert_preview_holds_draft_and_site_files(prev)
             self.assertFalse((site / "tracks" / "demo-page").exists())
             self.assert_only_site_files(site / build.SITE_DIR)
             self.assert_only_site_files(prev)
@@ -1119,9 +1102,77 @@ class Preview(unittest.TestCase):
                 build.LIVE.sub("", index_before),
             )
             self.assertFalse((site / "index.drafts.html").exists())
-            run()
+            self._run_site_build(site)
             self.assertFalse(prev.exists())
             self.assert_only_site_files(site / build.SITE_DIR)
+
+    def _copy_site_with_draft(self, site: Path) -> None:
+        def ignore(d: str, names: list[str]) -> list[str]:
+            skip = {".git", "node_modules", "_site", "_site-drafts", ".DS_Store", ".ruff_cache"}
+            skip |= (
+                {"tracks"}
+                if Path(d) == build.ROOT
+                else {"drafts"}
+                if Path(d) == build.ROOT / "content"
+                else set()
+            )
+            return [n for n in names if n in skip]
+
+        shutil.copytree(build.ROOT, site, ignore=ignore)
+        (site / "tracks").mkdir()
+        drafts = site / "content" / "drafts"
+        drafts.mkdir(parents=True, exist_ok=True)
+        num = build.read_tracklist((site / "index.html").read_text(encoding="utf-8"))[0][0]
+        (drafts / "x-demo-page.md").write_text(page_text(front={"track": num}), encoding="utf-8")
+
+    def _run_site_build(self, site: Path, *args: str) -> None:
+        r = subprocess.run(
+            [sys.executable, str(site / "build.py"), *args],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def _assert_lately_data_missing_or_unreadable(self, site: Path) -> None:
+        # The build fails without data/lately.json and only warns when the file is unreadable.
+        live = site / build.LIVE_DATA
+        live.unlink()
+        r = subprocess.run(
+            [sys.executable, str(site / "build.py")],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("data/lately.json is missing", r.stderr)
+        live.write_text("not json", encoding="utf-8")
+        r = subprocess.run(
+            [sys.executable, str(site / "build.py")],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("warning: data/lately.json is unreadable", r.stderr)
+        live.write_text(json.dumps({"schema_version": 1, "sources": {}}), encoding="utf-8")
+
+    def _assert_preview_holds_draft_and_site_files(self, prev: Path) -> None:
+        self.assertFalse((prev / "data" / "lately.sample.json").exists())
+        self.assertTrue((prev / "tracks" / "demo-page" / "index.html").is_file())
+        self.assertIn(
+            'href="tracks/demo-page/" data-page="demo-page"',
+            (prev / "index.html").read_text(encoding="utf-8"),
+        )
+        for part in (
+            "lately/watching/index.html",
+            "css/site.css",
+            "js/lately.js",
+            "sitemap.xml",
+        ):
+            self.assertTrue((prev / part).is_file(), part)
+        for part in ("content", "tests", "tools", "build.py", "README.md"):
+            self.assertFalse((prev / part).exists(), part)
 
     def assert_only_site_files(self, out: Path) -> None:
         allowed = set(build.SITE_FILES) | {"data", build.OUT_MARK}

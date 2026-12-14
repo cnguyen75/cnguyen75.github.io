@@ -42,6 +42,90 @@ GUILLOTINE_TEAM = "[Team name 5]"
 WIDTHS = (360, 390, 1280)
 INK = "rgb(35, 31, 27)"
 CLEAR = "rgba(0, 0, 0, 0)"
+KEPT_CARD_IDS = {
+    "fantasy": [
+        "my-teams-week-by-week",
+        "who-is-carrying-my-teams",
+        "playoff-odds",
+        "draft-value",
+        "waiver-adds",
+        "good-or-lucky",
+        "manager-score",
+        "acquisition-split",
+        "points-left-on-the-bench",
+        "projection-accuracy",
+    ],
+    "watching": [
+        "my-rankings",
+        "tiers",
+        "right-now",
+        "genres",
+        "taste-profile",
+        "whose-films",
+        "crowd-agreement",
+        "blockbuster",
+        "sequels",
+        "completion",
+    ],
+    "listening": [
+        "right-now",
+        "genres-by-month",
+        "plays-by-weekday-and-hour",
+        "artist-survival",
+        "album-listening",
+        "discovery-direction",
+        "enduring",
+        "entropy",
+        "retention-new-artists",
+        "album-half-life",
+    ],
+    "eating": [
+        "recently-tried",
+        "scores",
+        "new-cuisines-by-month",
+        "home-against-away",
+        "does-the-order-i-rank-in-move-the-score",
+        "does-the-place-before-change-the-score",
+        "what-i-try-against-what-i-rate-highest",
+        "landing",
+        "safe-bet",
+    ],
+    "lifting": [
+        "main-lifts",
+        "body-weight",
+        "training",
+        "hours-by-weekday-watching-listening-training",
+        "music-during-workouts",
+        "strength-index",
+        "body-weight-since-the-cut",
+        "strength-for-body-weight",
+    ],
+}
+ABSORBED_CARD_IDS = {
+    "fantasy": {
+        "draft": "draft-value",
+        "strength-of-schedule": "good-or-lucky",
+        "the-schedule-replayed": "good-or-lucky",
+        "waiver-pickups": "manager-score",
+        "is-the-win-chance-honest": "projection-accuracy",
+    },
+    "watching": {
+        "tiers-genres-and-decades": "tiers",
+        "s-tier": "taste-profile",
+        "community-gap-by-genre": "crowd-agreement",
+        "tiers-against-the-community": "crowd-agreement",
+        "my-top-ten-against-the-community": "crowd-agreement",
+    },
+    "listening": {
+        "artist-survival-all": "artist-survival",
+        "nostalgia": "discovery-direction",
+        "concentration": "enduring",
+    },
+    "lifting": {
+        "workouts-by-weekday": "training",
+        "strength-kept-per-pound-lost": "strength-for-body-weight",
+    },
+}
 
 
 def content(feed: str) -> str:
@@ -68,6 +152,14 @@ class Register(unittest.TestCase):
     # the foot. No numbers are written into it beyond its track number.
     def test_page_frame(self) -> None:
         doc = build.render_data_page(self.read("fantasy", content("fantasy")))
+        self._assert_heading_lede_and_player(doc)
+        self._assert_reading_bar_and_sections(doc)
+        self._assert_section_order_and_aliases(doc)
+        self._assert_scripts_and_built_with_last(doc)
+        self._assert_watching_frame()
+        self._assert_no_data_in_committed_pages()
+
+    def _assert_heading_lede_and_player(self, doc: str) -> None:
         self.assertIn('<p class="tp-kicker">side d. lately · track 22 of 26</p>', doc)
         self.assertIn(
             '<div class="tp-heading"><span class="tp-no" aria-hidden="true">22</span><h1 '
@@ -96,6 +188,8 @@ class Register(unittest.TestCase):
         self.assertIn(
             '<main id="main" class="tp-main" data-total="0.0" data-live-timing>', doc
         )  # the sections are timed in the browser
+
+    def _assert_reading_bar_and_sections(self, doc: str) -> None:
         shorts = re.findall(r"^short: (.+)$", content("fantasy"), re.M)
         self.assertEqual(
             shorts,
@@ -131,6 +225,8 @@ class Register(unittest.TestCase):
             len(re.findall(r'<section class="tp-section(?: tp-section--first)? ld-section ', doc)),
             content("fantasy").count("\n## "),
         )
+
+    def _assert_section_order_and_aliases(self, doc: str) -> None:
         # What's happening first, then Why; no contents list and no group headings.
         ids = re.findall(
             r'<section class="tp-section(?: tp-section--first)? ld-section '
@@ -150,6 +246,8 @@ class Register(unittest.TestCase):
             'id="manager-score" data-how="fantasy.manager_score.composite" aria-labelledby',
             (build.ROOT / "lately/fantasy/index.html").read_text(encoding="utf-8"),
         )
+
+    def _assert_scripts_and_built_with_last(self, doc: str) -> None:
         # Feed blocks, the scripts the page needs, and "built with" last: data, the conditional
         # credit, the pipeline, the as-of date the browser fills.
         self.assertIn('class="ld-feed" data-block="fantasy.lineup"></div>', doc)
@@ -181,6 +279,8 @@ class Register(unittest.TestCase):
             '<p class="views-note">Page views are counted without cookies.</p></footer>',
             doc,
         )
+
+    def _assert_watching_frame(self) -> None:
         doc = build.render_data_page(self.read("watching", content("watching")))
         self.assertIn(
             'data-stat="watching.completion.show watching.completion.film '
@@ -202,6 +302,8 @@ class Register(unittest.TestCase):
             "watching.by_studio",
             doc,
         )
+
+    def _assert_no_data_in_committed_pages(self) -> None:
         for feed in FEEDS:
             doc = build.render_data_page(self.read(feed, content(feed)))
             for d in (doc, (ROOT / "lately" / feed / "index.html").read_text(encoding="utf-8")):
@@ -222,91 +324,7 @@ class Register(unittest.TestCase):
 
     # Kept cards keep their ids; a removed card's id is an alias inside the card that absorbed it.
     def test_deep_links_unchanged(self) -> None:
-        kept = {
-            "fantasy": [
-                "my-teams-week-by-week",
-                "who-is-carrying-my-teams",
-                "playoff-odds",
-                "draft-value",
-                "waiver-adds",
-                "good-or-lucky",
-                "manager-score",
-                "acquisition-split",
-                "points-left-on-the-bench",
-                "projection-accuracy",
-            ],
-            "watching": [
-                "my-rankings",
-                "tiers",
-                "right-now",
-                "genres",
-                "taste-profile",
-                "whose-films",
-                "crowd-agreement",
-                "blockbuster",
-                "sequels",
-                "completion",
-            ],
-            "listening": [
-                "right-now",
-                "genres-by-month",
-                "plays-by-weekday-and-hour",
-                "artist-survival",
-                "album-listening",
-                "discovery-direction",
-                "enduring",
-                "entropy",
-                "retention-new-artists",
-                "album-half-life",
-            ],
-            "eating": [
-                "recently-tried",
-                "scores",
-                "new-cuisines-by-month",
-                "home-against-away",
-                "does-the-order-i-rank-in-move-the-score",
-                "does-the-place-before-change-the-score",
-                "what-i-try-against-what-i-rate-highest",
-                "landing",
-                "safe-bet",
-            ],
-            "lifting": [
-                "main-lifts",
-                "body-weight",
-                "training",
-                "hours-by-weekday-watching-listening-training",
-                "music-during-workouts",
-                "strength-index",
-                "body-weight-since-the-cut",
-                "strength-for-body-weight",
-            ],
-        }
-        aliases = {
-            "fantasy": {
-                "draft": "draft-value",
-                "strength-of-schedule": "good-or-lucky",
-                "the-schedule-replayed": "good-or-lucky",
-                "waiver-pickups": "manager-score",
-                "is-the-win-chance-honest": "projection-accuracy",
-            },
-            "watching": {
-                "tiers-genres-and-decades": "tiers",
-                "s-tier": "taste-profile",
-                "community-gap-by-genre": "crowd-agreement",
-                "tiers-against-the-community": "crowd-agreement",
-                "my-top-ten-against-the-community": "crowd-agreement",
-            },
-            "listening": {
-                "artist-survival-all": "artist-survival",
-                "nostalgia": "discovery-direction",
-                "concentration": "enduring",
-            },
-            "lifting": {
-                "workouts-by-weekday": "training",
-                "strength-kept-per-pound-lost": "strength-for-body-weight",
-            },
-        }
-        for feed, ids in kept.items():
+        for feed, ids in KEPT_CARD_IDS.items():
             doc = build.render_data_page(self.read(feed, content(feed)))
             found = re.findall(
                 r'<section class="tp-section(?: tp-section--first)? ld-section '
@@ -314,7 +332,7 @@ class Register(unittest.TestCase):
                 doc,
             )
             self.assertEqual(found, ids, feed)  # the kept cards, in order, and nothing else
-            for old, new in aliases.get(feed, {}).items():
+            for old, new in ABSORBED_CARD_IDS.get(feed, {}).items():
                 with self.subTest(feed=feed, alias=old):
                     self.assertIn(f'class="ld-alias" id="{old}" data-to="{new}"></span>', doc)
             self.assertEqual(
@@ -337,6 +355,15 @@ class Register(unittest.TestCase):
     def test_stat_lines(self) -> None:
         head = "---\nregister: data\nfeed: lifting\ntitle: T\nsource: Hevy | https://www.hevyapp.com\n---\n\n# What's happening\n\n"
         why = "\n# Why\n\n## Z\nshort: z\nSTAT: lifting.volume_lag\n"
+        self._assert_bad_sections_rejected(head, why)
+        with self.assertRaisesRegex(build.ContentError, "once each"):
+            self.read("lifting", head + "## A\nshort: a\nSTAT: lifting.lag_check\n")  # no Why group
+        with self.assertRaisesRegex(build.ContentError, "match the file name"):
+            self.read("eating", head + "## A\nshort: a\nSTAT: lifting.lag_check\n" + why)
+        self._assert_section_lines_read(head, why)
+        self._assert_how_line_and_attribution(head, why)
+
+    def _assert_bad_sections_rejected(self, head: str, why: str) -> None:
         for body, err in (
             ("## A\nSTAT: lifting.nope\n", "not a statistic"),
             ("## A\nSTAT: lifting.progress\n", "not a statistic"),
@@ -382,10 +409,8 @@ class Register(unittest.TestCase):
         ):
             with self.subTest(body=body), self.assertRaisesRegex(build.ContentError, err):
                 self.read("lifting", head + body + ("" if "# Why" in body else why))
-        with self.assertRaisesRegex(build.ContentError, "once each"):
-            self.read("lifting", head + "## A\nshort: a\nSTAT: lifting.lag_check\n")  # no Why group
-        with self.assertRaisesRegex(build.ContentError, "match the file name"):
-            self.read("eating", head + "## A\nshort: a\nSTAT: lifting.lag_check\n" + why)
+
+    def _assert_section_lines_read(self, head: str, why: str) -> None:
         meta = self.read(
             "lifting",
             head
@@ -411,6 +436,8 @@ class Register(unittest.TestCase):
             meta["sections"][0]["how"]
         )  # no HOW: line: the first statistic's how is shown
         self.assertEqual([g["id"] for g in meta["groups"]], ["whats-happening", "why"])
+
+    def _assert_how_line_and_attribution(self, head: str, why: str) -> None:
         # HOW: names the section's primary statistic, and "open" unfolds its line by default.
         meta = self.read(
             "lifting",
@@ -916,20 +943,7 @@ class Drawing(unittest.TestCase):
             for name in ("base", "films waiting", "waiting", "young archive"):
                 with self.subTest(feed=feed, variant=name):
                     d = draw(f"lately/{feed}/", name=name)
-                    for s in d["sections"]:
-                        for sl in s["slots"]:
-                            for b in sl["blocks"]:
-                                if b["status"] == "not enough data yet":
-                                    self.assertEqual(s["group"], "why", s["id"])
-                                    self.assertRegex(
-                                        b["wait"], r"^nothing to show yet(: needs [^.]+)?$"
-                                    )
-                                    self.assertEqual(b["charts"], 0)
-                    self.assertIsNone(d["waiting"])
-                    self.assertNotRegex(
-                        d["bodyText"],
-                        r"\bneeded\b|available from|as data accrues|not enough data yet",
-                    )
+                    self._assert_waits_only_under_why(d)
         lifting = draw("lately/lifting/")
         # Relative strength is a Why card: the lifts without data wait in place, each naming its
         # first unit.
@@ -948,14 +962,7 @@ class Drawing(unittest.TestCase):
         self.assertEqual(
             blocks(young, "listening.artist_survival")[0]["wait"], "nothing to show yet"
         )
-        for s in young["sections"]:
-            with self.subTest(section=s["id"]):
-                if not s["slots"]:
-                    continue  # a feed block, drawn from the feed itself
-                if s["group"] == "whats-happening":
-                    self.assertEqual(s["hidden"], not any(sl["blocks"] for sl in s["slots"]))
-                else:
-                    self.assertFalse(s["hidden"])
+        self._assert_young_sections_hide_when_empty(young)
         self.assertIn("genres-by-month", young["hiddenSections"])
         self.assertEqual(
             sorted(seg[0] for seg in young["segs"] if seg[2]),
@@ -969,6 +976,34 @@ class Drawing(unittest.TestCase):
         )
         self.assertFalse([h for h in listening["headline"] if h[1] == "–"])
         self.assertTrue(listening["wait"])
+
+    def _assert_young_sections_hide_when_empty(self, young: dict) -> None:
+        for s in young["sections"]:
+            with self.subTest(section=s["id"]):
+                if not s["slots"]:
+                    continue  # a feed block, drawn from the feed itself
+                if s["group"] == "whats-happening":
+                    self.assertEqual(s["hidden"], not any(sl["blocks"] for sl in s["slots"]))
+                else:
+                    self.assertFalse(s["hidden"])
+
+    def _assert_waits_only_under_why(self, d: dict) -> None:
+        waiting_blocks = [
+            (s, b)
+            for s in d["sections"]
+            for sl in s["slots"]
+            for b in sl["blocks"]
+            if b["status"] == "not enough data yet"
+        ]
+        for s, b in waiting_blocks:
+            self.assertEqual(s["group"], "why", s["id"])
+            self.assertRegex(b["wait"], r"^nothing to show yet(: needs [^.]+)?$")
+            self.assertEqual(b["charts"], 0)
+        self.assertIsNone(d["waiting"])
+        self.assertNotRegex(
+            d["bodyText"],
+            r"\bneeded\b|available from|as data accrues|not enough data yet",
+        )
 
     # Eating: "Which cuisines are a safe bet?" (dot-and-range rows, narrowest first, the safest and
     # the
@@ -1014,6 +1049,26 @@ class Drawing(unittest.TestCase):
         (sq,) = blocks(draw("lately/watching/"), "watching.sequels")
         self.assertEqual(sq["tags"], ["small sample, threshold 3"])
         self.assertTrue(sq["value"])
+        self._assert_small_sample_without_value()
+        # Cards without the flag carry no tag.
+        self.assertEqual(blocks(draw("lately/eating/"), "eating.home_bias")[0]["tags"], [])
+        waiting = next(
+            s
+            for s in draw("lately/fantasy/", name="waiting")["sections"]
+            if s["id"] == "manager-score"
+        )
+        (wb,) = waiting["slots"][0]["blocks"]
+        self.assertEqual(
+            wb["tagRows"],
+            [
+                "Lineup · n = 0 weeks · small sample, threshold 2",
+                "Moves · n = 2 weeks · small sample, threshold 4",
+            ],
+        )
+        self.assertIsNone(wb["wait"])
+        self._assert_small_panel_tag_line()
+
+    def _assert_small_sample_without_value(self) -> None:
         # A small sample without a headline value still draws its figures and tag, and the slot's
         # other lifts draw too.
         nv = draw("lately/eating/", name="small no value")
@@ -1033,22 +1088,8 @@ class Drawing(unittest.TestCase):
         )
         self.assertIn("0.548 lb e1RM per lb", rs[0]["text"])
         self.assertEqual(lv["errors"], [])
-        # Cards without the flag carry no tag.
-        self.assertEqual(blocks(draw("lately/eating/"), "eating.home_bias")[0]["tags"], [])
-        waiting = next(
-            s
-            for s in draw("lately/fantasy/", name="waiting")["sections"]
-            if s["id"] == "manager-score"
-        )
-        (wb,) = waiting["slots"][0]["blocks"]
-        self.assertEqual(
-            wb["tagRows"],
-            [
-                "Lineup · n = 0 weeks · small sample, threshold 2",
-                "Moves · n = 2 weeks · small sample, threshold 4",
-            ],
-        )
-        self.assertIsNone(wb["wait"])
+
+    def _assert_small_panel_tag_line(self) -> None:
         lifting = next(
             p
             for p in draw("index.html", name="panel small")["panels"]
@@ -1080,6 +1121,13 @@ class Drawing(unittest.TestCase):
         }
         schema = json.loads((ROOT / build.SCHEMA_PATH).read_text(encoding="utf-8"))
         panels = {p["id"]: p for p in draw("index.html")["panels"]}
+        self._assert_track_headers(want, numbers, schema, panels)
+        self.assertIn(
+            "track 09 of 26",
+            (ROOT / "tracks/receptivity-evaluation/index.html").read_text(encoding="utf-8"),
+        )
+
+    def _assert_track_headers(self, want: dict, numbers: dict, schema: dict, panels: dict) -> None:
         for feed, apps in want.items():
             d = draw(f"lately/{feed}/")
             one_line = build.read_data_page(ROOT / "content/lately" / f"{feed}.md", schema)[
@@ -1112,10 +1160,6 @@ class Drawing(unittest.TestCase):
                 (panels[f"panel-{feed}"]["no"], panels[f"panel-{feed}"]["desc"]),
                 (numbers[feed], one_line),
             )
-        self.assertIn(
-            "track 09 of 26",
-            (ROOT / "tracks/receptivity-evaluation/index.html").read_text(encoding="utf-8"),
-        )
 
     # A window shorter than its label is labelled by its real start: "since 11 Oct".
     def test_listening_window(self) -> None:
@@ -1207,6 +1251,9 @@ class Drawing(unittest.TestCase):
                 [teams[1], "lately/fantasy/#team=espn-10-team-2-flex"],
             ],
         )
+        self._assert_watching_tabs()
+
+    def _assert_watching_tabs(self) -> None:
         w = draw("lately/watching/")
         wsecs = {s["id"]: s for s in w["tabSections"]}
         for sid, panels in (
@@ -1523,6 +1570,27 @@ class Drawing(unittest.TestCase):
     # live under What's happening on the feed pages.
     def test_main_page_panels(self) -> None:
         d = draw("index.html")
+        self._assert_panel_order_and_sources(d)
+        panels = {p["id"]: p for p in d["panels"]}
+        self.assertNotIn("panel-rankings", panels)
+        self._assert_panel_frames(panels)
+        self._assert_fantasy_panel(panels)
+        self._assert_watching_panel(d, panels)
+        li = panels["panel-listening"]
+        sv = ANALYSIS["listening"]["artist_survival"]["values"]
+        self._assert_listening_headline_and_answer(li)
+        self._assert_listening_chart_and_tags(d, li, sv)
+        self.assertIn("This product uses the TMDB API", d["bodyText"])
+        self._assert_other_hazard_answers()
+        self._assert_eating_panel(d, panels)
+        lf = panels["panel-lifting"]
+        self._assert_lifting_headline(lf, d)
+        self._assert_lifting_charts(lf)
+        self._assert_lifting_legend_and_answer(lf, panels)
+        self._assert_lifting_without_splits()
+        self._assert_lists_moved_to_feed_pages(d)
+
+    def _assert_panel_order_and_sources(self, d: dict) -> None:
         self.assertEqual(
             d["panelOrder"],
             [
@@ -1546,8 +1614,8 @@ class Drawing(unittest.TestCase):
         )
         self.assertTrue(d["chips"] and all(" · " in c for c in d["chips"]), d["chips"])
         self.assertIn("A nightly job pulls my fantasy leagues", d["bodyText"])
-        panels = {p["id"]: p for p in d["panels"]}
-        self.assertNotIn("panel-rankings", panels)
+
+    def _assert_panel_frames(self, panels: dict) -> None:
         for feed, q in self.QUESTIONS.items():
             with self.subTest(feed=feed):
                 p = panels[f"panel-{feed}"]
@@ -1573,6 +1641,8 @@ class Drawing(unittest.TestCase):
                 )  # lifting: body weight over strength
                 self.assertIsNone(p["wait"])
                 self.assertEqual(p["removed"], 0)
+
+    def _assert_fantasy_panel(self, panels: dict) -> None:
         f = panels["panel-fantasy"]
         self.assertEqual([h[1] for h in f["headline"]], ["13–7", "+1.8", "3 of 4"])
         self.assertEqual(
@@ -1586,6 +1656,8 @@ class Drawing(unittest.TestCase):
         self.assertEqual(f["quadOthers"], len(ANALYSIS["fantasy"]["quadrant"]["values"]["others"]))
         for t in f["quadTitles"]:  # hover: record and all-play only
             self.assertRegex(t, r"^\d+–\d+(–\d+)? · all-play \d+%$")
+
+    def _assert_watching_panel(self, d: dict, panels: dict) -> None:
         w = panels["panel-watching"]
         tp = ANALYSIS["watching"]["taste_profile"]["values"]
         self.assertEqual(
@@ -1630,8 +1702,8 @@ class Drawing(unittest.TestCase):
         )
         for gone in ("by director?", "Anime studios: ", "really listening to, by week?"):
             self.assertNotIn(gone, d["bodyText"], gone)  # these live on the track pages now
-        li = panels["panel-listening"]
-        sv = ANALYSIS["listening"]["artist_survival"]["values"]
+
+    def _assert_listening_headline_and_answer(self, li: dict) -> None:
         self.assertEqual(
             [h[0] for h in li["headline"]],
             [
@@ -1662,6 +1734,8 @@ class Drawing(unittest.TestCase):
             li["answer"],
         )
         self.assertNotIn("1.62", li["answer"])
+
+    def _assert_listening_chart_and_tags(self, d: dict, li: dict, sv: dict) -> None:
         # The panel's chart: the question as its title, "still in rotation" on the y axis, no bands,
         # one 50% guide with each curve's median marked where it crosses, the medians in the
         # legend and nothing on the axis row.
@@ -1696,7 +1770,8 @@ class Drawing(unittest.TestCase):
             + " months, still playing)",
             d["bodyText"],
         )
-        self.assertIn("This product uses the TMDB API", d["bodyText"])
+
+    def _assert_other_hazard_answers(self) -> None:
         # The other two hazard cases.
         cross = next(
             p
@@ -1720,11 +1795,14 @@ class Drawing(unittest.TestCase):
             ),
             below,
         )
+
+    def _assert_eating_panel(self, d: dict, panels: dict) -> None:
         e = panels["panel-eating"]
         self.assertEqual(e["headline"][0][:2], ["Median score", "7.97"])
         self.assertIn("minus my overall median of 7.97", e["legend"])
         self.assertIn("home against away", d["bodyText"])
-        lf = panels["panel-lifting"]
+
+    def _assert_lifting_headline(self, lf: dict, d: dict) -> None:
         self.assertEqual(
             [h[0] for h in lf["headline"]],
             ["Body weight since the cut", "Strength index since the cut", "Best-held lift"],
@@ -1734,6 +1812,8 @@ class Drawing(unittest.TestCase):
             [ANALYSIS["lifting"]["best_held_lift"]["name"], "+12.4% since the cut"],
         )
         self.assertNotIn("logged by hand", d["bodyText"])  # no hand-entered best anywhere
+
+    def _assert_lifting_charts(self, lf: dict) -> None:
         # Body weight on its own small panel above the strength panel (one thin line through every
         # weigh-in, a marker at each), the strength index and three thin split lines under it,
         # every series labelled in the legend only, both with the dashed 100 baseline.
@@ -1764,6 +1844,8 @@ class Drawing(unittest.TestCase):
             (gap["lineCount"], gap["thinCount"], gap["pointDots"]), (5, 4, full + len(weeks) - 6)
         )
         self.assertEqual(lf["endLabels"], 0)
+
+    def _assert_lifting_legend_and_answer(self, lf: dict, panels: dict) -> None:
         for name in (
             "chest and back",
             "shoulders and arms",
@@ -1779,6 +1861,8 @@ class Drawing(unittest.TestCase):
             r"[+−]\d+\.\d%\.$",
         )
         self.assertEqual(len(re.findall(r"[.!?](\s|$)", lf["answer"])), 2)
+
+    def _assert_lifting_without_splits(self) -> None:
         # Without splits (an older file) the overall line only.
         old = next(
             p for p in draw("index.html", name="no splits")["panels"] if p["id"] == "panel-lifting"
@@ -1787,6 +1871,8 @@ class Drawing(unittest.TestCase):
             (old["lineCount"], old["thinCount"]), (2, 1)
         )  # body weight (thin, points) and strength
         self.assertNotIn("legs are", old["answer"])
+
+    def _assert_lists_moved_to_feed_pages(self, d: dict) -> None:
         for gone in (
             "Restaurants ranked",
             "Recently tried",
@@ -1812,26 +1898,7 @@ class Drawing(unittest.TestCase):
             d = draw("index.html", name=name)
             for p in d["panels"]:
                 with self.subTest(variant=name, panel=p["id"]):
-                    self.assertEqual(p["question"], self.QUESTIONS[p["id"][len("panel-") :]])
-                    self.assertEqual(len(re.findall(r"[.!?](\s|$)", p["answer"])), 2, p["answer"])
-                    self.assertTrue(2 <= len(p["headline"]) <= 3, p["headline"])
-                    self.assertFalse(
-                        [h for h in p["headline"] if h[1] in ("–", "", None)], p["headline"]
-                    )
-                    if name == "old file" and p["id"] == "panel-eating":
-                        self.assertEqual(
-                            p["charts"], 1
-                        )  # its chart comes from scores, which old files have
-                        continue
-                    self.assertRegex(p["wait"], box)
-                    self.assertEqual(p["charts"], 0)
-                    self.assertTrue(p["more"])
-                    # No count of units needed, no "available from", no date in the wait line; none
-                    # of the first two in the answer.
-                    self.assertNotRegex(p["wait"], r"\bneeded\b|available|\d{4}")
-                    self.assertNotRegex(
-                        p["answer"], r"\bneeded\b|available from|\(\d+ of \d+ \w+\)"
-                    )
+                    self._assert_waiting_panel_stands(name, box, p)
             self.assertEqual(d["errors"], [])
         # The fantasy sentence and line name the first unit; listening's, without one, says only
         # that.
@@ -1867,6 +1934,22 @@ class Drawing(unittest.TestCase):
         self.assertEqual(si["wait"], "not in the data yet · appears once the pipeline publishes it")
         self.assertTrue(blocks(old, "lifting.body_weight_rate")[0]["value"])
         self.assertEqual(old["errors"], [])
+
+    def _assert_waiting_panel_stands(self, name: str, box: str, p: dict) -> None:
+        self.assertEqual(p["question"], self.QUESTIONS[p["id"][len("panel-") :]])
+        self.assertEqual(len(re.findall(r"[.!?](\s|$)", p["answer"])), 2, p["answer"])
+        self.assertTrue(2 <= len(p["headline"]) <= 3, p["headline"])
+        self.assertFalse([h for h in p["headline"] if h[1] in ("–", "", None)], p["headline"])
+        if name == "old file" and p["id"] == "panel-eating":
+            self.assertEqual(p["charts"], 1)  # its chart comes from scores, which old files have
+            return
+        self.assertRegex(p["wait"], box)
+        self.assertEqual(p["charts"], 0)
+        self.assertTrue(p["more"])
+        # No count of units needed, no "available from", no date in the wait line; none
+        # of the first two in the answer.
+        self.assertNotRegex(p["wait"], r"\bneeded\b|available|\d{4}")
+        self.assertNotRegex(p["answer"], r"\bneeded\b|available from|\(\d+ of \d+ \w+\)")
 
     # data/lately.json unreadable (here: not JSON): the section, and each page's main, is
     # one line, "Lately is being updated.", and nothing else. There is no sample data.
@@ -1904,6 +1987,15 @@ class Drawing(unittest.TestCase):
     # the file includes yahoo.
     def test_fantasy_cards(self) -> None:
         d = draw("lately/fantasy/")
+        self._assert_manager_score_card(d)
+        self._assert_acquisition_split_and_draft(d)
+        self._assert_schedule_replayed(d)
+        self._assert_quadrant_card(d)
+        self._assert_yahoo_credit_only_with_yahoo(d)
+        self._assert_waiting_manager_component()
+        self._assert_quadrant_key_by_width()
+
+    def _assert_manager_score_card(self, d: dict) -> None:
         sec = next(s for s in d["sections"] if s["id"] == "manager-score")
         self.assertEqual(sec["group"], "why")
         bars, composite, pickups = sec["slots"]
@@ -1933,6 +2025,8 @@ class Drawing(unittest.TestCase):
         )
         self.assertEqual(composite["hows"], [])
         self.assertTrue(composite["hidden"])  # drawn inside the card instead
+
+    def _assert_acquisition_split_and_draft(self, d: dict) -> None:
         split = blocks(d, "fantasy.teams[].acquisition_split")
         self.assertEqual(len(split), len(ANALYSIS["fantasy"]["teams"]))
         self.assertIn("draft", split[0]["text"])
@@ -1943,6 +2037,8 @@ class Drawing(unittest.TestCase):
             (draft[0]["hiddenRows"], draft[0]["more"]), (5, [["show all 15", "false", True]])
         )
         self.assertEqual(draft[0]["cells"][0][:3], ["1", "7", "Player A1"])
+
+    def _assert_schedule_replayed(self, d: dict) -> None:
         # The schedule replayed: one sentence from the distribution, never a bar chart.
         sw = blocks(d, "fantasy.teams[].schedule_what_if")[0]
         self.assertIn(
@@ -1955,6 +2051,8 @@ class Drawing(unittest.TestCase):
             draw("lately/fantasy/", name="better schedules"), "fantasy.teams[].schedule_what_if"
         )[0]
         self.assertIn("; 3 of 11 schedules would have done better.", better["text"])
+
+    def _assert_quadrant_card(self, d: dict) -> None:
         # Another team shows its label when the file gives one, else "another team"; never a name.
         (q,) = blocks(d, "fantasy.quadrant")
         self.assertEqual(
@@ -1975,6 +2073,8 @@ class Drawing(unittest.TestCase):
         self.assertEqual(
             sorted(q["quadLabels"]), sorted(t["name"] for t in ANALYSIS["fantasy"]["teams"])
         )
+
+    def _assert_yahoo_credit_only_with_yahoo(self, d: dict) -> None:
         self.assertEqual(
             d["attribution"],
             [
@@ -1987,6 +2087,8 @@ class Drawing(unittest.TestCase):
             ],
         )
         self.assertEqual(draw("lately/fantasy/", name="yahoo")["attribution"][0]["hidden"], False)
+
+    def _assert_waiting_manager_component(self) -> None:
         # A waiting component is a row under the bars of the others, with a small-sample tag.
         waiting = next(
             s
@@ -1998,6 +2100,8 @@ class Drawing(unittest.TestCase):
         self.assertIn("Moves · n = 2 weeks · small sample, threshold 4", wb["tagRows"])
         self.assertIn("Draft", wb["text"])
         self.assertNotIn("+1.6", wb["text"])
+
+    def _assert_quadrant_key_by_width(self) -> None:
         # Under 600px my teams are numbered markers with a key naming them; no label in the plot.
         narrow = next(p for p in draw("index.html", 390)["panels"] if p["id"] == "panel-fantasy")
         self.assertEqual(narrow["quadMine"], [])
@@ -2035,6 +2139,20 @@ class Drawing(unittest.TestCase):
                 "completion",
             ],
         )
+        self._assert_completion_notes(d)
+        self._assert_taste_profile_and_s_tier(d)
+        # The reading bar's segments are the contents list: one per section, in order, plus "built
+        # with".
+        self.assertEqual(
+            [s[0] for s in d["segs"]],
+            ["#" + i for i in groups["whats-happening"]["sections"] + groups["why"]["sections"]]
+            + ["#built-with"],
+        )
+        self.assertEqual(d["segs"][4][:3], ["#taste-profile", "taste", False])
+        self._assert_keeping_up_card(d)
+        self._assert_page_timed_and_linked(d)
+
+    def _assert_completion_notes(self, d: dict) -> None:
         sec = next(s for s in d["sections"] if s["id"] == "completion")
         self.assertEqual(
             sec["notes"],
@@ -2044,6 +2162,8 @@ class Drawing(unittest.TestCase):
             ],
         )
         self.assertTrue(all(b["n"].startswith("n = ") for sl in sec["slots"] for b in sl["blocks"]))
+
+    def _assert_taste_profile_and_s_tier(self, d: dict) -> None:
         # The S-by-type and S-by-decade bars sit under the taste profile.
         taste = next(s for s in d["sections"] if s["id"] == "taste-profile")
         self.assertEqual(
@@ -2060,14 +2180,8 @@ class Drawing(unittest.TestCase):
         self.assertEqual(
             len(blocks(d, "watching.community_gap_by_genre")), 1
         )  # inside the crowd card
-        # The reading bar's segments are the contents list: one per section, in order, plus "built
-        # with".
-        self.assertEqual(
-            [s[0] for s in d["segs"]],
-            ["#" + i for i in groups["whats-happening"]["sections"] + groups["why"]["sections"]]
-            + ["#built-with"],
-        )
-        self.assertEqual(d["segs"][4][:3], ["#taste-profile", "taste", False])
+
+    def _assert_keeping_up_card(self, d: dict) -> None:
         (now,) = blocks(d, "watching.keeping_up")
         self.assertIn("Still airing", now["text"])
         self.assertIn("Recently finished", now["text"])
@@ -2077,6 +2191,8 @@ class Drawing(unittest.TestCase):
         (tiered,) = blocks(draw("lately/watching/", name="finished tiered"), "watching.keeping_up")
         self.assertIn("[Show title]Ashow", tiered["text"])
         self.assertIn("caught up", now["text"])
+
+    def _assert_page_timed_and_linked(self, d: dict) -> None:
         self.assertTrue(
             all(re.fullmatch(r"\d+:\d\d", s[3]) for s in d["segs"]), d["segs"]
         )  # every segment is timed once the page is drawn
@@ -2092,19 +2208,7 @@ class Drawing(unittest.TestCase):
     # in the footer; and their waiting, absent and not-available states.
     def test_film_cards(self) -> None:
         d = draw("lately/watching/")
-        (cr,) = blocks(d, "watching.crowd_agreement")
-        self.assertEqual(cr["value"], "0.41")
-        self.assertEqual(
-            cr["quadOthers"], len(ANALYSIS["watching"]["crowd_agreement"]["values"]["points"])
-        )
-        dis = ANALYSIS["watching"]["crowd_agreement"]["values"]["disagreements"]
-        self.assertEqual(
-            cr["quadLabels"], [p["title"] for p in dis["above"] + dis["below"]]
-        )  # the three furthest above, then below
-        self.assertTrue(
-            all(re.search(r"\(\d{4}\) · [SABCD] · \d\.\d$", t) for t in cr["quadTitles"])
-        )
-        self.assertIn("Comedy", cr["text"])
+        self._assert_crowd_agreement_plot(d)
         whose = next(s for s in d["sections"] if s["id"] == "whose-films")
         self.assertEqual(
             [sl["stat"] for sl in whose["slots"]],
@@ -2119,6 +2223,33 @@ class Drawing(unittest.TestCase):
         self.assertIn("most popular quarter", bb["text"])
         (sq,) = blocks(d, "watching.sequels")
         self.assertEqual(sq["rows"], 5)
+        self._assert_crowd_card_and_credits(d)
+        self._assert_film_cards_waiting()
+        self._assert_listening_waits_by_week()
+        self._assert_narrow_crowd_key()
+        # Tier scale: axes read D to S at 1 to 5, and a mean tier shows its letter.
+        self.assertIn("4.0 (A)", whose["slots"][0]["blocks"][0]["text"] + bb["text"] + " 4.0 (A)")
+        self.assertRegex(
+            blocks(d, "watching.by_director")[0]["text"], r"\d\.\d \([SABCD]\) · \d+ films"
+        )
+        self._assert_old_file_film_cards()
+
+    def _assert_crowd_agreement_plot(self, d: dict) -> None:
+        (cr,) = blocks(d, "watching.crowd_agreement")
+        self.assertEqual(cr["value"], "0.41")
+        self.assertEqual(
+            cr["quadOthers"], len(ANALYSIS["watching"]["crowd_agreement"]["values"]["points"])
+        )
+        dis = ANALYSIS["watching"]["crowd_agreement"]["values"]["disagreements"]
+        self.assertEqual(
+            cr["quadLabels"], [p["title"] for p in dis["above"] + dis["below"]]
+        )  # the three furthest above, then below
+        self.assertTrue(
+            all(re.search(r"\(\d{4}\) · [SABCD] · \d\.\d$", t) for t in cr["quadTitles"])
+        )
+        self.assertIn("Comedy", cr["text"])
+
+    def _assert_crowd_card_and_credits(self, d: dict) -> None:
         # The crowd card absorbed the genre gaps, the tier correlations and the top-ten tables.
         crowd = next(s for s in d["sections"] if s["id"] == "crowd-agreement")
         self.assertEqual(
@@ -2144,6 +2275,8 @@ class Drawing(unittest.TestCase):
                 ["https://www.omdbapi.com/", "_blank", "noopener"],
             ],
         )
+
+    def _assert_film_cards_waiting(self) -> None:
         # Waiting: every card shows its box; the absent critics card is "not available from source";
         # no credits.
         w = draw("lately/watching/", name="films waiting")
@@ -2159,6 +2292,8 @@ class Drawing(unittest.TestCase):
         self.assertEqual(
             w["attributions"], []
         )  # the taste profile is ok there, but it is not a credited statistic
+
+    def _assert_listening_waits_by_week(self) -> None:
         # Retention names its first unit; entropy and nostalgia draw by week while months are few.
         lw = draw("lately/listening/", name="films waiting")
         (rt,) = blocks(lw, "listening.retention_new_artists")
@@ -2171,6 +2306,8 @@ class Drawing(unittest.TestCase):
             "How old was the music I played, by week?", blocks(lw, "listening.nostalgia")[0]["text"]
         )
         self.assertIn("by month", blocks(draw("lately/listening/"), "listening.entropy")[0]["text"])
+
+    def _assert_narrow_crowd_key(self) -> None:
         # Under 600px the disagreements are numbered markers with a key.
         narrow = blocks(draw("lately/watching/", 390), "watching.crowd_agreement")[0]
         self.assertEqual(narrow["quadLabels"], [])
@@ -2183,11 +2320,8 @@ class Drawing(unittest.TestCase):
                 ]
             )
         )
-        # Tier scale: axes read D to S at 1 to 5, and a mean tier shows its letter.
-        self.assertIn("4.0 (A)", whose["slots"][0]["blocks"][0]["text"] + bb["text"] + " 4.0 (A)")
-        self.assertRegex(
-            blocks(d, "watching.by_director")[0]["text"], r"\d\.\d \([SABCD]\) · \d+ films"
-        )
+
+    def _assert_old_file_film_cards(self) -> None:
         # An old file: the cards say the statistics are not in the data yet.
         old = draw("lately/watching/", name="old file")
         self.assertEqual(blocks(old, "watching.by_director")[0]["status"], "not in the data yet")
@@ -2221,6 +2355,21 @@ class Drawing(unittest.TestCase):
             ],
             "listening.artist_survival_all",
         )
+        self._assert_survival_source_and_absorbed(listening)
+        self._assert_album_and_discovery_cards(listening)
+        self.assertIn("per five years of gap between release years", sv["text"])
+        self.assertIn(
+            "The export records no play before 2023-03-01 (its earliest last_played), so an end "
+            "before that day is invisible.",
+            sv["text"],
+        )  # the how line's floor statement, quoted
+        self.assertEqual(
+            next(s for s in listening["sections"] if s["id"] == "entropy")["title"],
+            "is my taste narrowing?",
+        )
+        self._assert_old_file_profile_cards()
+
+    def _assert_survival_source_and_absorbed(self, listening: dict) -> None:
         # The survival card's own source line, in mono: the Apple Music library export, not the
         # page's ListenBrainz credit.
         surv = next(s for s in listening["sections"] if s["id"] == "artist-survival")
@@ -2247,6 +2396,8 @@ class Drawing(unittest.TestCase):
             ],
             ["listening.enduring", "listening.concentration"],
         )
+
+    def _assert_album_and_discovery_cards(self, listening: dict) -> None:
         rows = ANALYSIS["listening"]["album_listening"]["values"]["rows"]
         (al,) = blocks(listening, "listening.album_listening")
         self.assertEqual(
@@ -2258,16 +2409,8 @@ class Drawing(unittest.TestCase):
         self.assertEqual(dd["value"], "58%")
         self.assertIn("Was I digging back or keeping up, by the year I found them?", dd["text"])
         self.assertIn("2023 · 40 additions", dd["text"])
-        self.assertIn("per five years of gap between release years", sv["text"])
-        self.assertIn(
-            "The export records no play before 2023-03-01 (its earliest last_played), so an end "
-            "before that day is invisible.",
-            sv["text"],
-        )  # the how line's floor statement, quoted
-        self.assertEqual(
-            next(s for s in listening["sections"] if s["id"] == "entropy")["title"],
-            "is my taste narrowing?",
-        )
+
+    def _assert_old_file_profile_cards(self) -> None:
         old = draw("lately/listening/", name="old file")
         for stat in (
             "listening.artist_survival",
