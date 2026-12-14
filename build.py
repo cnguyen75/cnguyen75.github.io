@@ -837,8 +837,7 @@ def inline_text(s: str) -> str:
     s = esc(s)
     s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
     s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
-    s = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<em>\1</em>", s)
-    return s
+    return re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<em>\1</em>", s)
 
 
 def bar_fill_position(value: float, zero: float, span: float) -> str:
@@ -909,7 +908,7 @@ class Page:
 
         def flush() -> None:
             if para:
-                text = " ".join(l.strip() for l in para)
+                text = " ".join(line.strip() for line in para)
                 if " HELD:" in text:
                     # Held text inside a paragraph: flagged from HELD: to the paragraph's end.
                     before, _, held = text.partition(" HELD:")
@@ -1042,8 +1041,8 @@ class Page:
             )
             raise ContentError(f"{name}: {kind}: {where}")
         rows, fields = [], {}
-        for l in group[1:]:
-            m = MARKER.match(l)
+        for line in group[1:]:
+            m = MARKER.match(line)
             if m and m.group(1) in MARKER_FIELDS:
                 if m.group(1) in fields:
                     raise ContentError(f"{name}: two {m.group(1)}: lines in one {kind}: block")
@@ -1053,7 +1052,7 @@ class Page:
             elif kind != "EXCERPT" and fields:
                 raise ContentError(f"{name}: {kind}: has text after its {', '.join(fields)} line")
             else:
-                rows.append(l)
+                rows.append(line)
         allowed = {
             "EXCERPT": {"CAPTION"},
             "FIGURE": {"CAPTION", "ALT", "OVERLAY"},
@@ -1114,7 +1113,7 @@ class Page:
                 all(len(c) < 3 or re.fullmatch(r"https://\S+", c[2]) for c in cells),
                 "a link is https://",
             )
-            order = {l: i for i, l in enumerate(BUILT_WITH_ROWS)}
+            order = {row: i for i, row in enumerate(BUILT_WITH_ROWS)}
             items = ""
             for c in sorted(cells, key=lambda c: order[c[0]]):
                 text = (
@@ -1379,9 +1378,9 @@ class Page:
         if not cols_path.is_file():
             raise ContentError(f"{name}: AUDIO-GRID: needs {cols_path.relative_to(ROOT)}")
         cols = [
-            [x.strip() for x in l.split("|")]
-            for l in cols_path.read_text(encoding="utf-8").splitlines()
-            if l.strip()
+            [x.strip() for x in line.split("|")]
+            for line in cols_path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
         ]
         if not all(len(c) == 3 and c[2] in ("real", "synthetic") for c in cols):
             raise ContentError(
@@ -1430,14 +1429,14 @@ class Page:
     def component(self, head: str, body: list[str]) -> tuple[str, int, str]:
         name, _, args = head.partition(" ")
         fields, rows = {}, []
-        for l in body:
-            m = re.match(r"(caption|description|alt):\s*(.*)$", l)
+        for line in body:
+            m = re.match(r"(caption|description|alt):\s*(.*)$", line)
             if m and name != "code":
                 fields.setdefault(m.group(1), []).append(m.group(2))
-            elif name == "code" and l.startswith("caption:"):
-                fields["caption"] = [l[8:].strip()]
-            elif l.strip() or name == "code":
-                rows.append(l)
+            elif name == "code" and line.startswith("caption:"):
+                fields["caption"] = [line[8:].strip()]
+            elif line.strip() or name == "code":
+                rows.append(line)
         cap = " ".join(fields.get("caption", [])) or None
         cells = [[c.strip() for c in r.split("|")] for r in rows]
 
@@ -2153,7 +2152,7 @@ def render(
     if progress:
         # one_line: is optional in this register; without it the question's opening paragraph
         # describes the page.
-        first = next((l for l in meta["sections"][0]["lines"] if l.strip()), "")
+        first = next((line for line in meta["sections"][0]["lines"] if line.strip()), "")
         desc = (
             meta.get("description")
             or meta.get("one_line")

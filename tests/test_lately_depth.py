@@ -1147,8 +1147,8 @@ class Drawing(unittest.TestCase):
     # The listening page's survival card keeps its 95% bands behind a "show 95% bands" button,
     # off by default; "Genres by month" waits until three months are in the file.
     def test_survival_bands_and_genre_months(self) -> None:
-        l = draw("lately/listening/")
-        (sv,) = blocks(l, "listening.artist_survival")
+        listening = draw("lately/listening/")
+        (sv,) = blocks(listening, "listening.artist_survival")
         self.assertEqual(
             (sv["kmBands"], sv["kmBandsShown"], sv["kmToggle"], sv["kmGuide"]),
             (2, 0, "show 95% bands", 1),
@@ -1157,7 +1157,7 @@ class Drawing(unittest.TestCase):
             sv["chartTitles"],
             ["Of the artists I start playing, how many am I still playing 24 months later?"],
         )
-        self.assertNotIn("genres-by-month", l["hiddenSections"])
+        self.assertNotIn("genres-by-month", listening["hiddenSections"])
         two = draw("lately/listening/", name="two genre months")
         self.assertIn("genres-by-month", two["hiddenSections"])
 
@@ -1231,14 +1231,14 @@ class Drawing(unittest.TestCase):
                 # the pipeline, as of.
                 rows = [(label, hidden) for label, _, hidden in d["builtRows"]]
                 self.assertEqual(
-                    [l for l, h in rows if not h],
+                    [label for label, hidden in rows if not hidden],
                     ["data"]
                     + (["attribution"] if feed in ("watching", "listening") else [])
                     + ["made with", "as of"],
                     feed,
                 )
                 self.assertEqual(
-                    next(v for l, v, _ in d["builtRows"] if l == "made with"),
+                    next(v for label, v, _ in d["builtRows"] if label == "made with"),
                     "my own nightly pipeline (private)",
                 )
                 self.assertEqual(d["errors"], [])
@@ -1394,12 +1394,10 @@ class Drawing(unittest.TestCase):
     # The win-chance calibration (Brier score from twenty predictions) sits inside "Are the
     # projections honest?", "not enough data yet" before that.
     def test_grading(self) -> None:
-        sec = next(
-            s
-            for s in draw("lately/fantasy/")["sections"]
-            if s["title"] == "are the projections honest?"
-        )
-        (b,) = slot(draw("lately/fantasy/"), "grading.win_chance")["blocks"]
+        d = draw("lately/fantasy/")
+        sec = next(s for s in d["sections"] if s["title"] == "are the projections honest?")
+        self.assertTrue(any("grading.win_chance" in sl["stat"].split() for sl in sec["slots"]))
+        (b,) = slot(d, "grading.win_chance")["blocks"]
         self.assertEqual(b["value"], "0.210")
         self.assertIn("Brier score", b["text"])
         self.assertIn("Predicted win chance against how often I won", b["text"])
@@ -2105,8 +2103,8 @@ class Drawing(unittest.TestCase):
         self.assertEqual(tp["value"], "44%")
         self.assertIn("What do my tiers respond to?", tp["text"])
         self.assertIn("Above the crowd: ", tp["text"])
-        l = draw("lately/listening/")
-        (sv,) = blocks(l, "listening.artist_survival")
+        listening = draw("lately/listening/")
+        (sv,) = blocks(listening, "listening.artist_survival")
         self.assertEqual(sv["value"], "1.62×")
         self.assertIn(
             "Half of my catalog discoveries are still in rotation after 16 months, against 12 for "
@@ -2114,46 +2112,51 @@ class Drawing(unittest.TestCase):
             sv["text"],
         )
         self.assertIn("Longest in rotation: ", sv["text"])
-        (sv2,) = blocks(l, "listening.artist_survival_all")
+        (sv2,) = blocks(listening, "listening.artist_survival_all")
         self.assertEqual(sv2["value"], "1.41×")
         self.assertEqual(
             sv2["title"], "Counting the artists from before the 2023 sync too"
         )  # a labelled second row in the same card
         self.assertEqual(
-            next(s for s in l["sections"] if s["id"] == "artist-survival")["slots"][1]["stat"],
+            next(s for s in listening["sections"] if s["id"] == "artist-survival")["slots"][1][
+                "stat"
+            ],
             "listening.artist_survival_all",
         )
         # The survival card's own source line, in mono: the Apple Music library export, not the
         # page's ListenBrainz credit.
-        surv = next(s for s in l["sections"] if s["id"] == "artist-survival")
+        surv = next(s for s in listening["sections"] if s["id"] == "artist-survival")
         self.assertEqual(surv["source"], "apple music library")
         self.assertEqual(surv["sourceFont"], surv["slots"][0]["howFont"])
         self.assertEqual(
-            [s["source"] for s in l["sections"] if s["source"]], ["apple music library"]
+            [s["source"] for s in listening["sections"] if s["source"]], ["apple music library"]
         )
         # Absorbed: the median release year under dig back or keep up, the top-five share under who
         # lasts.
         self.assertEqual(
             [
                 sl["stat"]
-                for sl in next(s for s in l["sections"] if s["id"] == "discovery-direction")[
-                    "slots"
-                ]
+                for sl in next(
+                    s for s in listening["sections"] if s["id"] == "discovery-direction"
+                )["slots"]
             ],
             ["listening.discovery_direction", "listening.nostalgia"],
         )
         self.assertEqual(
-            [sl["stat"] for sl in next(s for s in l["sections"] if s["id"] == "enduring")["slots"]],
+            [
+                sl["stat"]
+                for sl in next(s for s in listening["sections"] if s["id"] == "enduring")["slots"]
+            ],
             ["listening.enduring", "listening.concentration"],
         )
         rows = ANALYSIS["listening"]["album_listening"]["values"]["rows"]
-        (al,) = blocks(l, "listening.album_listening")
+        (al,) = blocks(listening, "listening.album_listening")
         self.assertEqual(
             al["value"], f"{round(100 * len([r for r in rows if r['gini'] < 0.4]) / len(rows))}%"
         )
         self.assertIn("get played through", al["text"])
         self.assertEqual(al["rows"], len(rows))
-        (dd,) = blocks(l, "listening.discovery_direction")
+        (dd,) = blocks(listening, "listening.discovery_direction")
         self.assertEqual(dd["value"], "58%")
         self.assertIn("Was I digging back or keeping up, by the year I found them?", dd["text"])
         self.assertIn("2023 · 40 additions", dd["text"])
@@ -2164,7 +2167,7 @@ class Drawing(unittest.TestCase):
             sv["text"],
         )  # the how line's floor statement, quoted
         self.assertEqual(
-            next(s for s in l["sections"] if s["id"] == "entropy")["title"],
+            next(s for s in listening["sections"] if s["id"] == "entropy")["title"],
             "is my taste narrowing?",
         )
         old = draw("lately/listening/", name="old file")
