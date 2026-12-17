@@ -22,7 +22,7 @@ The number of options is not part of that bargain. A gate calibrated on five-way
 ## approach
 
 STEPS:
-1. Pre-register everything | α, δ, the threshold grid, the support floor, the splits, the four regimes and the violation criterion were fixed before any run. Every deviation since is a dated amendment: 41 so far, including one recording that the main grids were first run on a different confidence score from the pre-registered one.
+1. Pre-register everything | α, δ, the threshold grid, the support floor, the splits, the four regimes and the violation criterion were fixed before any run. Every deviation since is a dated amendment: 42 so far, including one recording that the main grids were first run on a different confidence score from the pre-registered one.
 2. A grid of option counts | Calibrate at K = 5, 20, 50 or 150 and deploy at each of the four: 16 cells, with the diagonal as the control. Repeated, by dated amendment, on a second task (Banking77, up to 77 options), over three training seeds, and with models trained at a single option count.
 3. Four ways to calibrate | Pooled over K, per K, K-weighted, and on a K-normalised score.
 4. Two models | Jev, a hosted decision model, through its released outputs; and SmolLM2-135M and 360M fine-tuned to behave the same way, with an anchored listwise loss and KL anchors to the frozen base. Each answer is also scored under several orderings of the options and averaged; that averaged confidence is the pre-registered primary score. A token-trie readout with a tree attention mask scores every option in one forward pass, and agrees with brute-force scoring to within 1e-4 in log-probability.
@@ -42,7 +42,7 @@ STATS:
 7.2% | realised risk on the hosted model, calibrated at 5 options and deployed at 150 | the target is 5%
 6.5% | on a fine-tuned model at 77 options under the pre-registered score | 9.5% under the single-order score
 2 of 4 | model and task pairs the standard test certifies at their largest option count | pre-registered score, 400 to 500 calibration items
-41 | dated amendments to the pre-registration
+42 | dated amendments to the pre-registration
 
 ## results
 
