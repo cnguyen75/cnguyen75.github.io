@@ -99,6 +99,7 @@ title: Paper Trader
 register: plain           # plain (Athena), album (side projects) or progress (ongoing research)
 ready: false              # true only when cleared to publish
 one_line: …               # the lede and the page description (progress pages: description and preview card only)
+og_line: …                # optional, the preview card's line in place of one_line, for a one_line too long for the card
 when: aug 2026 to present # the months, lowercase, required on sides B and C: under the title on the card and ending the page's kicker
 badge: in progress        # optional, shown as "status: …" in the reading bar (status_label: works too)
 side: c                   # only for a draft whose track is not on the main page yet

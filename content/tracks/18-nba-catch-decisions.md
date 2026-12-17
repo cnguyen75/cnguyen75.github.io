@@ -8,6 +8,7 @@ part: part two | 17
 register: album
 ready: true
 one_line: Part one found that defender distance, measured at the shot, is partly a consequence of the shot, so shot logs alone could not say what a player was optimising. Public player tracking puts the defender before the decision. Priced in shot-clock seconds, a foot of space at the catch is worth about eight seconds to the league. Whether shooters are right to want it, the data can't say, and the write-up shows exactly where it runs out.
+og_line: On the only public NBA tracking data, players trade a foot of space at the catch for about eight seconds of shot clock. Every test pre-registered, failures kept.
 as_of: 2026-10-14
 ---
 

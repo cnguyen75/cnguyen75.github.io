@@ -84,7 +84,7 @@ body { margin: 0; width: 1200px; height: 630px; background: var(--paper); displa
 </style></head><body><div class="card">
 <div class="kicker">${esc(side)} · track ${no}</div>
 <div class="heading"><span class="no">${no}</span><h1 class="title">${esc(meta.title)}</h1></div>
-<p class="lede">${esc(meta.one_line || meta.with)}</p>
+<p class="lede">${esc(meta.og_line || meta.one_line || meta.with)}</p>
 <div class="site">colin nguyen</div>
 </div></body></html>`;
 }
