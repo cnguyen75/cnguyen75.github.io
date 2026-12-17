@@ -21,6 +21,8 @@ const { chromium } = require('playwright-core');
 const ROOT = path.resolve(__dirname, '..');
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const only = new Set(process.argv.slice(2));
+const LEDE_MAX_LINES = 4;
+const LEDE_SMALL_PX = 26;
 
 function esc(s) {
     return String(s).replace(
@@ -108,6 +110,16 @@ body { margin: 0; width: 1200px; height: 630px; background: var(--paper); displa
                 const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
                 await page.goto('file://' + tmp, { waitUntil: 'load' });
                 await page.evaluate(() => document.fonts.ready);
+                await page.evaluate(
+                    ([maxLines, smallPx]) => {
+                        const lede = document.querySelector('.lede');
+                        const lineHeightPx = parseFloat(getComputedStyle(lede).lineHeight);
+                        if (Math.round(lede.offsetHeight / lineHeightPx) > maxLines) {
+                            lede.style.fontSize = `${smallPx}px`;
+                        }
+                    },
+                    [LEDE_MAX_LINES, LEDE_SMALL_PX],
+                );
                 const out = path.join(dir, meta.slug, 'og.png');
                 fs.mkdirSync(path.dirname(out), { recursive: true });
                 await page.screenshot({ path: out });
