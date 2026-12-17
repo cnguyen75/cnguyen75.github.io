@@ -28,7 +28,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-import build  # noqa: E402
+import build  # noqa: E402 (import follows the sys.path insert of ROOT above)
 
 
 SCHEMA = json.loads((ROOT / build.SCHEMA_PATH).read_text(encoding="utf-8"))

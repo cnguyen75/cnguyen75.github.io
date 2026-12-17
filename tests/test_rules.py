@@ -16,7 +16,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-import rules_check  # noqa: E402
+import rules_check  # noqa: E402 (import follows the sys.path insert of ROOT above)
 
 
 HANDOFF = Path.home() / "Personal" / "site-handoff" / "HANDOFF.md"
